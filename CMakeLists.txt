@@ -139,6 +139,7 @@ add_executable(kakupad WIN32   # Windows は GUI サブシステム（コンソ�
     src/main.cpp
     src/app.cpp
     src/settings.cpp
+    src/file_io.cpp
     src/editor_view.cpp
     src/preview_view.cpp
     src/md_preview_view.cpp

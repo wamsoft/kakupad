@@ -1,3 +1,4 @@
+#include "file_io.hpp"
 #include "paths.hpp"
 #include "app.hpp"
 
@@ -72,8 +73,9 @@ void SDLCALL dialogDone(void* userdata, const char* const* files, int) {
     SDL_Event e{};
     e.type = g_fileEvent;
     e.user.code = (Sint32)(intptr_t)userdata;
-    e.user.data1 = new std::string(files[0]);
-    SDL_PushEvent(&e);
+    auto* path = new std::string(files[0]);
+    e.user.data1 = path;
+    if (!SDL_PushEvent(&e)) delete path;   // the event loop frees it otherwise
 }
 
 constexpr const char* kTextPattern = "txt;md;c;cpp;h;hpp;js;ts;tsx;json;py;tjs;ks;csv;ini;xml;html;css";
@@ -98,7 +100,12 @@ void popCodePoint(std::string& s) {
 App::App(Options opt) : opt_(std::move(opt)) {}
 
 App::~App() {
+    // everything holding textures goes before the renderer that owns them
     view_.reset();
+    preview_.reset();
+    mdPreview_.reset();
+    pageView_.reset();
+    helpView_.reset();
     ui_.reset();
     if (ren_) SDL_DestroyRenderer(ren_);
     if (win_) SDL_DestroyWindow(win_);
@@ -462,6 +469,11 @@ void App::syncPreview() {
 // ---- files --------------------------------------------------------------------
 
 bool App::openFile(const std::string& path) {
+    std::error_code fsErr;
+    if (!std::filesystem::is_regular_file(std::filesystem::u8path(path), fsErr)) {   // a folder, a device, missing
+        setStatus(tr("ファイルではありません: ", "not a file: ") + path);
+        return false;
+    }
     std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
     if (!in) {
         setStatus(tr("開けません: ", "cannot open: ") + path);
@@ -491,16 +503,11 @@ bool App::openFile(const std::string& path) {
 }
 
 bool App::saveFile(const std::string& path) {
-    std::ofstream out(std::filesystem::u8path(path), std::ios::binary | std::ios::trunc);
-    if (!out) {
-        setStatus(tr("書き込めません: ", "cannot write: ") + path);
-        return false;
-    }
-    if (bom_) out.write("\xEF\xBB\xBF", 3);
-    const std::string text = view_->editor().text();
-    out.write(text.data(), (std::streamsize)text.size());
-    if (!out) {
-        setStatus(tr("書き込みに失敗しました: ", "write failed: ") + path);
+    std::string bytes = bom_ ? std::string("\xEF\xBB\xBF") : std::string();
+    bytes += view_->editor().text();
+    std::string why;
+    if (!writeFileAtomic(path, bytes, &why)) {   // the old file stays as it was
+        setStatus(tr("保存できません（", "cannot save (") + why + "): " + path);
         return false;
     }
     path_ = path;
@@ -513,6 +520,7 @@ bool App::saveFile(const std::string& path) {
 
 void App::openDialog() {
     if (!confirmDiscard()) return;
+    openConfirmedVersion_ = view_->editor().document().version();   // what the user agreed to drop
     SDL_ShowOpenFileDialog(dialogDone, (void*)(intptr_t)1, win_, lang_ == "en" ? kFiltersEn : kFiltersJa, 2, nullptr, false);
 }
 
@@ -577,16 +585,21 @@ void App::closeFind() {
     needFrame_ = true;
 }
 
+ec::SearchQuery App::searchQuery() const {
+    ec::SearchQuery q;
+    q.pattern = query_;
+    q.caseSensitive = caseSensitive_;
+    q.regex = regex_;
+    q.wholeWord = wholeWord_;
+    return q;
+}
+
 void App::runSearch() {
     findError_.clear();
     hits_.clear();
     current_ = -1;
     if (!query_.empty()) {
-        ec::SearchQuery q;
-        q.pattern = query_;
-        q.caseSensitive = caseSensitive_;
-        q.regex = regex_;
-        q.wholeWord = wholeWord_;
+        const ec::SearchQuery q = searchQuery();
         try {
             hits_ = view_->editor().findAll(q);
         } catch (const std::regex_error& e) {
@@ -635,11 +648,9 @@ void App::replaceOne() {
     }
     std::string repl = replacement_;
     if (regex_) {
-        // expand $1 etc. against this match
+        // expand $1 etc. against this match, in its context (lookahead, \b, ^ and $ see the text around it)
         try {
-            const std::string text = ed.document().text(sel.start, sel.length());
-            const std::regex re(query_, caseSensitive_ ? std::regex::ECMAScript : std::regex::ECMAScript | std::regex::icase);
-            repl = std::regex_replace(text, re, replacement_, std::regex_constants::format_first_only);
+            repl = ed.expandReplacement(searchQuery(), ec::Range{sel.start, sel.end}, replacement_);
         } catch (const std::regex_error&) {
         }
     }
@@ -649,11 +660,7 @@ void App::replaceOne() {
 
 void App::replaceAll() {
     if (query_.empty()) return;
-    ec::SearchQuery q;
-    q.pattern = query_;
-    q.caseSensitive = caseSensitive_;
-    q.regex = regex_;
-    q.wholeWord = wholeWord_;
+    const ec::SearchQuery q = searchQuery();
     try {
         const size_t n = view_->editor().replaceAll(q, replacement_);
         setStatus(lang_ == "en" ? std::to_string(n) + " replaced" : std::to_string(n) + " 件置換しました");
@@ -1035,7 +1042,11 @@ void App::handleEvent(const SDL_Event& raw) {
     const SDL_Event& e = ev;
     if (e.type == g_fileEvent) {
         auto* path = static_cast<std::string*>(e.user.data1);
-        if (e.user.code == 1) openFile(*path);
+        if (e.user.code == 1) {
+            // edits made while the dialog was open were not covered by the question asked before it
+            const bool editedSince = view_->editor().document().version() != openConfirmedVersion_;
+            if (!editedSince || confirmDiscard()) openFile(*path);
+        }
         else if (e.user.code == 3) exportPdf(*path);
         else saveFile(*path);
         delete path;

@@ -71,6 +71,7 @@ private:
 
     // files
     void openDialog();
+    ec::SearchQuery searchQuery() const;   // the find box's query
     void saveDialog();
     bool openFile(const std::string& path);
     bool saveFile(const std::string& path);
@@ -97,7 +98,8 @@ private:
 
     Options opt_;
     SDL_Window* win_ = nullptr;
-    SDL_Surface* surface_ = nullptr;   // --snapshot: the software renderer draws here instead of a window
+    SDL_Surface* surface_ = nullptr;
+    uint64_t openConfirmedVersion_ = 0;   // document version when the open dialog's discard question was answered   // --snapshot: the software renderer draws here instead of a window
     SDL_Renderer* ren_ = nullptr;
     typeset::font::FontSet fonts_;
     std::unique_ptr<UiLayer> ui_;

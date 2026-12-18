@@ -4,6 +4,8 @@
 #include <cstdarg>
 #include <cmath>
 #include <cstdio>
+#include <sstream>
+#include <fstream>
 #include <filesystem>
 #include <string>
 
@@ -790,6 +792,55 @@ bool App::selftestStep(int step) {
             handleKey(esc);
             logf("help closed by Esc: %d\n", helpOpen_ ? 0 : 1);
             changeSetting("uiLanguage", nlohmann::json("auto"));
+            break;
+        }
+        case 66: {
+            // files: saving goes through a temporary file; a failed save keeps the document unsaved
+            namespace fs = std::filesystem;
+            const std::string file = dir + "/save_test.txt";
+            loadText("abc\n");
+            bom_ = true;
+            ed.insertText("x");
+            const bool saved = saveFile(file);
+            std::ifstream in(fs::u8path(file), std::ios::binary);
+            std::stringstream got;
+            got << in.rdbuf();
+            in.close();
+            std::error_code fe;
+            const bool tmpLeft = fs::exists(fs::u8path(file + ".kakupad-tmp"), fe);
+            logf("save: %s\n", saved && got.str() == "\xEF\xBB\xBFxabc\n" && !tmpLeft && !ed.isModified() ? "ok" : "WRONG");
+            ed.insertText("y");
+            const bool toFolder = saveFile(dir);   // a folder: must fail and leave the document modified
+            logf("save to a folder fails: %s\n", !toFolder && ed.isModified() ? "ok" : "WRONG");
+            const std::string before = path_;
+            const bool openedFolder = openFile(dir);
+            logf("open a folder refused: %s\n", !openedFolder && path_ == before ? "ok" : "WRONG");
+            bom_ = false;
+            // regex replace of one hit sees the text around it (lookahead)
+            loadText("foobar foobaz\n");
+            query_ = "(foo)(?=bar)";
+            replacement_ = "<$1>";
+            regex_ = true;
+            caseSensitive_ = true;
+            wholeWord_ = false;
+            openFind(true);
+            runSearch();
+            if (!hits_.empty()) ed.setSelection(hits_[0].start, hits_[0].end);
+            replaceOne();
+            logf("regex replace with lookahead: \"%s\" (%s)\n", ed.text().c_str(), ed.text() == "<foo>bar foobaz\n" ? "ok" : "WRONG");
+            closeFind();
+            regex_ = false;
+            query_.clear();
+            replacement_.clear();
+            // settings: out-of-range or wrongly typed numbers keep the default
+            const std::string sfile = dir + "/bad_settings.json";
+            {
+                std::ofstream so(fs::u8path(sfile), std::ios::binary);
+                so << "{\"tabWidth\": 1e300, \"editorFontSize\": \"big\", \"wheelLines\": 7}";
+            }
+            Settings bad;
+            bad.load(sfile);
+            logf("bad numbers in settings ignored: tabWidth %d, wheelLines %d (%s)\n", bad.tabWidth, bad.wheelLines, bad.tabWidth == Settings{}.tabWidth && bad.wheelLines == 7 ? "ok" : "WRONG");
             break;
         }
         default:

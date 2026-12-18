@@ -17,8 +17,9 @@ on:
   push:
     tags: ["v*"]
 
+# 書き込めるのは Release を作るジョブだけ（ビルドのジョブで動く他社の action には読む権限だけ渡す）
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -129,6 +130,8 @@ jobs:
         shell: bash
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF#refs/tags/v}"; else v="$(grep -oE 'project\(kakupad VERSION [0-9.]+' CMakeLists.txt | awk '{print $3}')-${GITHUB_SHA::7}"; fi
+          # 版は下のコマンドにそのまま入るので、形を確かめてから使う（タグ名にシェルの記号を混ぜられないように）
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::版の形が正しくない: $v"; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
       - name: Inno Setup
@@ -204,6 +207,8 @@ jobs:
         id: ver
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF#refs/tags/v}"; else v="$(grep -oE 'project\(kakupad VERSION [0-9.]+' CMakeLists.txt | awk '{print $3}')-${GITHUB_SHA::7}"; fi
+          # 版は下のコマンドにそのまま入るので、形を確かめてから使う（タグ名にシェルの記号を混ぜられないように）
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::版の形が正しくない: $v"; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
@@ -284,9 +289,11 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [build, build-linux]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       # 配布物の artifact（kakupad-*）だけを取る。docker/build-push-action がビルドの記録（*.dockerbuild）を
-      # artifact に上げるが、これは download-artifact で取れず全体が失敗する（v0.1.0 で起きた）
+      # artifact に上げるが、これは download-artifact で取れず全体が失敗する
       - uses: actions/download-artifact@v4
         with:
           path: dist

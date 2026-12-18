@@ -244,6 +244,13 @@ def copy_data(cache, dest):
         die("MicroTeX の資源が無い（TYPESET_MICROTEX_RES_DIR。vcpkg の feature microtex でビルドする）")
 
 
+def _anonymous(info):
+    """tar の各項目から作った人の uid / gid / 名前を消す（root:root として入れる）"""
+    info.uid = info.gid = 0
+    info.uname = info.gname = "root"
+    return info
+
+
 def write_readme(path, version, osname, kind):
     with open(os.path.join(ROOT, "packaging", "README.txt"), encoding="utf-8") as f:
         text = f.read()
@@ -369,7 +376,7 @@ def portable(cache, build, exe, out_dir, osname, arch, version):
     if osname == "linux":
         out = os.path.join(out_dir, stem + ".tar.gz")
         with tarfile.open(out, "w:gz") as t:
-            t.add(stage, arcname=stem)
+            t.add(stage, arcname=stem, filter=_anonymous)
     else:
         out = os.path.join(out_dir, stem + ".zip")
         if os.path.exists(out):

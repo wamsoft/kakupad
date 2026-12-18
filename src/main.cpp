@@ -11,6 +11,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -71,7 +72,7 @@ int main(int argc, char** argv) {
             int w = 0, h = 0;
             if (std::sscanf(argv[++i], "%dx%d", &w, &h) == 2 && w > 0 && h > 0) opt.width = w, opt.height = h;
         }
-        else if (a == "--scale" && i + 1 < argc) opt.forceScale = std::strtof(argv[++i], nullptr);
+        else if (a == "--scale" && i + 1 < argc) opt.forceScale = std::clamp(std::strtof(argv[++i], nullptr), 0.0f, 8.0f);
         else opt.file = a;
     }
     try {

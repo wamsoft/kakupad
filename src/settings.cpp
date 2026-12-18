@@ -1,5 +1,9 @@
 #include "settings.hpp"
 
+#include <limits>
+
+#include "file_io.hpp"
+
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -51,8 +55,18 @@ void take(const nlohmann::json& j, const char* key, T& v) {
         if (it->is_boolean()) v = it->get<bool>();
     } else if constexpr (std::is_same_v<T, std::string>) {
         if (it->is_string()) v = it->get<std::string>();
+    } else if constexpr (std::is_integral_v<T>) {
+        // only in-range numbers: a float such as 1e300 cast to int is undefined behaviour
+        if (it->is_number_integer()) {
+            const long long n = it->get<long long>();
+            if (n >= (long long)std::numeric_limits<T>::min() && n <= (long long)std::numeric_limits<T>::max()) v = (T)n;
+        } else if (it->is_number_float()) {
+            const double d = it->get<double>();
+            if (std::isfinite(d) && d >= (double)std::numeric_limits<T>::min() && d <= (double)std::numeric_limits<T>::max())
+                v = (T)std::llround(d);
+        }
     } else {
-        if (it->is_number()) v = it->get<T>();
+        if (it->is_number() && std::isfinite(it->get<double>())) v = it->get<T>();
     }
 }
 }  // namespace
@@ -125,10 +139,7 @@ bool Settings::save(const std::string& path) const {
     const auto p = std::filesystem::u8path(path);
     std::error_code ec;
     if (p.has_parent_path()) std::filesystem::create_directories(p.parent_path(), ec);
-    std::ofstream out(p, std::ios::binary | std::ios::trunc);
-    if (!out) return false;
-    out << toJson().dump(2) << "\n";
-    return (bool)out;
+    return writeFileAtomic(path, toJson().dump(2) + "\n");
 }
 
 }  // namespace kakupad
