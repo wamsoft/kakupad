@@ -41,6 +41,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 配布に要るフォント（無ければ download_fonts.py を走らせる）
 FONTS = [   # data/download_fonts.py の FONTS と同じ
     "NotoSansJP-Regular.otf",
+    "NotoSansJP-Bold.otf",
     "NotoSerifJP-Regular.otf",
     "NotoSerifJP-Bold.otf",
     "NotoSans-Regular.ttf",

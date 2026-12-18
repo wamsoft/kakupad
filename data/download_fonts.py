@@ -22,6 +22,10 @@ FONTS = [
     ("NotoSansJP-Regular.otf",
      "https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/16_NotoSansJP.zip",
      "NotoSansJP-Regular.otf"),
+    # Markdown の見出しの太字（無いと OS のフォントや擬似太字になり、OS ごとに見た目が変わる）
+    ("NotoSansJP-Bold.otf",
+     "https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/16_NotoSansJP.zip",
+     "NotoSansJP-Bold.otf"),
     ("NotoSerifJP-Regular.otf",
      "https://github.com/notofonts/noto-cjk/releases/download/Serif2.003/07_NotoSerifCJKjp.zip",
      "OTF/Japanese/NotoSerifCJKjp-Regular.otf"),

@@ -226,6 +226,7 @@ void PageView::buildMarkdown(std::vector<page::Page>& out) {
         fonts.list.push_back(fontEntry(fontDir_ + "/NotoSerifJP-Regular.otf", "serif"));
         fonts.list.push_back(fontEntry(fontDir_ + "/NotoSansJP-Regular.otf", "sans"));
         fonts.list.push_back(fontEntry(fontDir_ + "/NotoSerifJP-Bold.otf", "serif-bold", "serif", 700));
+        fonts.list.push_back(fontEntry(fontDir_ + "/NotoSansJP-Bold.otf", "sans-bold", "sans", 700));
         fonts.list.push_back(fontEntry(fontDir_ + "/NotoColorEmoji.ttf", "emoji"));
         overrides.set("fonts", fonts);
         if (!mathResDir().empty()) {

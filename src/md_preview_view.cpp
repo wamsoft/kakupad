@@ -105,6 +105,7 @@ void MdPreviewView::build() {
     fonts.list.push_back(fontEntry(fontDir_ + "/NotoSerifJP-Regular.otf", "serif"));
     fonts.list.push_back(fontEntry(fontDir_ + "/NotoSansJP-Regular.otf", "sans"));
     fonts.list.push_back(fontEntry(fontDir_ + "/NotoSerifJP-Bold.otf", "serif-bold", "serif", 700));
+    fonts.list.push_back(fontEntry(fontDir_ + "/NotoSansJP-Bold.otf", "sans-bold", "sans", 700));   // headings: the same on every OS
     fonts.list.push_back(fontEntry(fontDir_ + "/NotoColorEmoji.ttf", "emoji"));
     overrides.set("fonts", fonts);
     if (!mathResDir().empty()) {   // a package keeps MicroTeX's resources in data/microtex_res

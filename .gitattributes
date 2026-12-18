@@ -1,0 +1,6 @@
+# 改行は LF にそろえる（Windows で checkout しても見本や生成物が同じになるように）
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary
+*.pkb binary
