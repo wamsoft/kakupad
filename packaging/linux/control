@@ -1,0 +1,14 @@
+Package: kakupad
+Version: {version}
+Architecture: {arch}
+Maintainer: wamsoft <https://github.com/wamsoft/kakupad>
+Installed-Size: {size}
+Depends: {depends}
+Recommends: libwayland-client0, libxkbcommon0, libx11-6, libxext6, libegl1
+Section: text
+Priority: optional
+Homepage: https://github.com/wamsoft/kakupad
+Description: Text editor for code, Japanese prose and Markdown
+ kakupad edits source code (syntax colouring), Japanese prose (ruby,
+ emphasis dots, vertical writing preview) and Markdown (typeset preview
+ with math and diagrams). Documents can be exported to PDF.

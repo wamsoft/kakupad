@@ -1,0 +1,2 @@
+// Windows のアイコン（packaging/icon/kakupad.ico。tools/make_icons.py で作る）
+IDI_ICON1 ICON "../packaging/icon/kakupad.ico"

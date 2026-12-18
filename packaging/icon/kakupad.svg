@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- kakupad のアイコン: 色付けしたコードの行と縦書きの行が並ぶ紙、カーソル。tools/make_icons.py で ico / icns / png にする -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f8a78"/>
+      <stop offset="1" stop-color="#11564b"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#eef3f1"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+  <!-- 紙 -->
+  <rect x="200" y="176" width="624" height="672" rx="48" fill="url(#paper)"/>
+  <!-- 左: コードの行（字下げと色） -->
+  <g stroke-linecap="round" stroke-width="40">
+    <line x1="268" y1="276" x2="400" y2="276" stroke="#008000"/>
+    <line x1="440" y1="276" x2="500" y2="276" stroke="#2d3748"/>
+    <line x1="320" y1="372" x2="380" y2="372" stroke="#aa22ff"/>
+    <line x1="420" y1="372" x2="500" y2="372" stroke="#ba2121"/>
+    <line x1="320" y1="468" x2="470" y2="468" stroke="#2d3748"/>
+    <line x1="268" y1="564" x2="330" y2="564" stroke="#2d3748"/>
+  </g>
+  <!-- 右: 縦書きの行（右から左へ） -->
+  <g stroke-linecap="round" stroke-width="40">
+    <line x1="748" y1="256" x2="748" y2="760" stroke="#2d3748"/>
+    <line x1="660" y1="256" x2="660" y2="680" stroke="#2d3748"/>
+    <line x1="572" y1="256" x2="572" y2="560" stroke="#2d3748"/>
+  </g>
+  <!-- カーソル -->
+  <rect x="356" y="626" width="28" height="160" rx="10" fill="#e8590c"/>
+</svg>
