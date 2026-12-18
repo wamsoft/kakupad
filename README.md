@@ -23,7 +23,7 @@ GitHub の Releases から、OS に合った配布物を取ってください。
 | OS | 配置版（展開して置くだけ） | インストーラ版 |
 |---|---|---|
 | Windows（x64） | `kakupad-<版>-windows-x64.zip` | `kakupad-<版>-windows-x64-setup.exe` |
-| macOS（arm64） | `kakupad-<版>-macos-arm64.zip`（kakupad.app） | `kakupad-<版>-macos-arm64.dmg` |
+| macOS（arm64 / x64） | `kakupad-<版>-macos-<arch>.zip`（kakupad.app） | `kakupad-<版>-macos-<arch>.dmg` |
 | Linux（x64） | `kakupad-<版>-linux-x64.tar.gz` | `kakupad_<版>_amd64.deb` |
 
 - **Windows**: 配置版は zip を展開して `kakupad.exe` を起動します。インストーラ版は、ユーザーごと（管理者なら全員にも）に入ります。
