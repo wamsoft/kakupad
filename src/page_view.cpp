@@ -213,6 +213,7 @@ void PageView::buildProse(std::vector<page::Page>& out) {
     m.margin = page::Margins{margin, margin, margin, margin};
     m.writingMode = s.wm;
     m.columns = setup_.columns;
+    m.columnGap = 2.0f * setup_.fontSize;   // 段間は 2 字（決めないと段がくっつく。Markdown の既定と同じ）
     const std::vector<std::string> sans = {"sans-ja", "sans", "emoji"};
     if (setup_.header) m.header = runningText(title_, sans, setup_.fontSize * 0.8f, Align::Start, 8.0f * kMm);
     if (setup_.folio) m.footer = runningText("{page}", sans, setup_.fontSize * 0.8f, Align::Center, 10.0f * kMm);
