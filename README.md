@@ -3,7 +3,9 @@
 コード・日本語の文章・Markdown を書くための、デスクトップ用のテキストエディタです（Windows / macOS / Linux）。
 
 - **コード**は言語ごとに色を付けます（C/C++・Python・Rust・JavaScript など約 30 言語）
-- **文章**はルビ・傍点・青空文庫の注記などの記法で書き、縦書き・横書きのプレビューで組み上がりを見ながら書けます。Shift_JIS のテキストもそのまま開いて保存できます
+- **文章**はルビ・傍点・青空文庫の注記などの記法で書き、縦書き・横書きのプレビューで組み上がりを見ながら書けます。
+  記法は [jtypeset のテキストの記法](https://wamsoft.github.io/jtypeset/text-notation/) と同じです。文字コードは自動で判定し
+  （UTF-8・UTF-16・Shift_JIS）、Shift_JIS のテキストもそのまま開いて保存できます
 - **Markdown** は、表・数式・脚注・図（mermaid）まで組んだプレビューを見ながら書けます
 - 文章と Markdown は、判型・縦書き・段組・柱・ノンブルを決めて **PDF** に書き出せます
 
@@ -41,7 +43,7 @@ GitHub の Releases から、OS に合った配布物を取ってください。
 
 起動して「開く」（Ctrl+O）でファイルを選ぶか、ファイルを窓に落とします。モードは拡張子で決まり（`.txt` は文章、
 `.md` は Markdown、ほかはコード）、状態バーのモード名で切り替えられます。プレビューは Ctrl+Shift+V、PDF の画面は
-上の帯の「PDF」です。
+上の帯の「PDF」です（左の欄で判型・段組・余白・柱・ノンブルを選びながらページで見て、書き出します）。設定は Ctrl+, です。
 
 機能・キー操作・設定のすべては、アプリの中のマニュアル（**F1**）にあります。同じものが
 [data/manual.ja.md](data/manual.ja.md)（英語版 [data/manual.en.md](data/manual.en.md)）です。
@@ -124,6 +126,7 @@ build/x64-windows/Release/kakupad --snapshot shot.png --view 1000x700 --preview 
 `--selftest` は `tests/` の見本を開くので、リポジトリの中のビルドで走らせます。設定は既定から始め、出力先のフォルダに置きます。
 `--snapshot` は窓を作らずにソフトウェア描画で 1 画面を PNG にします（CI の確認と README の画像に使う。設定は既定、
 `--settings` を渡せばそれを読む）。CI（`ci`）は 3 OS でビルドし、`modetest` と 2 枚のスナップショットを撮ります。
+開発中は CI に頼らず、区切りで各 OS の実機で確かめます。
 
 ## 配布物の作り方
 
