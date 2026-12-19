@@ -142,6 +142,13 @@ void PreviewView::onChanges(const std::vector<ec::TextChange>& chs) {
         if (anchor_ > i1) anchor_ = anchor_ - (i1 - i0 + 1) + n;
         else if (anchor_ >= i0) anchor_ = std::min(i0, blocks_.empty() ? 0 : blocks_.size() - 1);
     }
+    // a note running over lines (［＃ここから２字下げ］) changes the blocks below the edit too
+    for (auto& b : blocks_) {
+        if (!b.src || mode_->contextKey(doc, b.span.firstLine) == b.ctx) continue;
+        b.src.reset();
+        b.frag.reset();
+        b.texDirty = true;
+    }
     stats_.blocks = blocks_.size();
     dirty_ = true;
 }
@@ -149,10 +156,13 @@ void PreviewView::onChanges(const std::vector<ec::TextChange>& chs) {
 void PreviewView::ensureLaid(size_t i) {
     Block& b = blocks_[i];
     if (b.frag) return;
-    if (!b.src) b.src = mode_->build(ed_.document(), b.span, settings_);
-    const inl::ConstantLineShape shape(lineLen());
+    if (!b.src) {
+        b.src = mode_->build(ed_.document(), b.span, settings_);
+        b.ctx = mode_->contextKey(ed_.document(), b.span.firstLine);
+    }
+    const inl::ConstantLineShape shape(std::max(20.0f, lineLen() - b.src->endIndent));
     b.frag = layouter_.layout(b.src->para, settings_.wm, shape);
-    b.extent = b.src->blank || b.frag->lines.empty() ? pitch() : b.frag->blockExtent();
+    b.extent = b.src->hidden ? 0.0f : b.src->blank || b.frag->lines.empty() ? pitch() : b.frag->blockExtent();
     b.texDirty = true;
     ++stats_.laidOut;
 }
@@ -243,7 +253,7 @@ std::optional<size_t> PreviewView::hit(float x, float y) {
         Block& b = blocks_[pl.index];
         if (along < pl.pos || along >= pl.pos + b.extent) continue;
         const size_t bs = d.lineStart(b.span.firstLine);
-        if (b.src->blank || b.frag->lines.empty()) return bs;
+        if (b.src->blank || b.src->hidden || b.frag->lines.empty()) return bs;
         auto h = inl::hitTest(*b.frag, settings_.wm, originAt(pl.pos), Point{x, y});
         if (!h) return bs;
         size_t off = bs + b.src->toByte(h->charIndex);
@@ -263,7 +273,7 @@ std::optional<SDL_FRect> PreviewView::caretBox(size_t offset) {
         Block& b = blocks_[pl.index];
         const size_t bs = d.lineStart(b.span.firstLine);
         const size_t be = d.lineEnd(std::min(d.lineCount() - 1, b.span.firstLine + b.span.lineCount - 1));
-        if (offset < bs || offset > be || b.src->blank) continue;
+        if (offset < bs || offset > be || b.src->blank || b.src->hidden) continue;
         if (auto r = inl::caretRect(*b.frag, settings_.wm, originAt(pl.pos), b.src->toU16(offset - bs), 0, 2.0f))
             return SDL_FRect{r->x, r->y, r->w, r->h};
     }
@@ -277,7 +287,7 @@ void PreviewView::rasterise(Block& b, float a, float e) {
     const float h = vertical() ? rect_.h : e - a;
     dl::DisplayList page;
     page.page = Size{w, h};
-    if (!b.src->blank && !b.frag->lines.empty()) {
+    if (!b.src->blank && !b.src->hidden && !b.frag->lines.empty()) {
         const Point local = vertical() ? Point{e - pitch() / 2, kPad} : Point{kPad, -a + pitch() / 2};
         inl::emitParagraph(page, *b.frag, settings_.wm, local);
     }
@@ -311,7 +321,7 @@ void PreviewView::drawOverlay(const Placement& pl) {
     const size_t bs = d.lineStart(b.span.firstLine);
     const size_t be = d.lineEnd(std::min(d.lineCount() - 1, b.span.firstLine + b.span.lineCount - 1));
     const Point org = originAt(pl.pos);
-    const bool hasText = !b.src->blank && !b.frag->lines.empty();
+    const bool hasText = !b.src->blank && !b.src->hidden && !b.frag->lines.empty();
     const auto& sels = ed_.selections();
     for (size_t si = 0; si < sels.size(); ++si) {
         const auto& s = sels[si];

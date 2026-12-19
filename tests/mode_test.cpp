@@ -146,9 +146,9 @@ int main() {
         auto two = parse("［＃言語\u3000de］A［＃言語 fr］B");
         CHECK(two.languages.size() == 2 && two.languages[0].end == 1 && two.languages[1].start == 1 &&
               two.languages[1].language == "fr");
-        // not a language tag: stays text
-        CHECK(u8(parse("［＃傍点］あ").text) == "［＃傍点］あ");
-        CHECK(u8(parse("［＃言語］あ").text) == "［＃言語］あ");
+        // other notes are Aozora Bunko's: not shown, even the ones not understood; a broken language tag sets nothing
+        CHECK(u8(parse("［＃傍点］あ").text) == "あ");
+        CHECK(parse("［＃言語］あ").languages.empty());
         CHECK(parse("［＃言語 1x］あ").languages.empty());
     }
     {   // automatic Latin runs, with the quotes and spaces around and between the words
@@ -272,6 +272,34 @@ int main() {
         CHECK(desc == "この|PDF^|を開く|");
         ps.uprightCapitals = 0;
         CHECK(mode->build(doc, BlockSpan{0, 1}, ps).para.runs.size() == 3);   // この / PDF (en) / を開く
+    }
+    {   // Aozora Bunko notes: indents over several lines, headings, end alignment, page breaks
+        auto mode = makeProseMode();
+        ec::Document doc("［＃ここから２字下げ］\nあいう\n［＃ここで字下げ終わり］\nえお\n"
+                         "第一章［＃「第一章」は大見出し］\n署名［＃地から２字上げ］\n［＃改ページ］\n太字［＃「太字」は太字］");
+        PreviewSettings ps;
+        ps.family = {"serif-ja"};
+        ps.size = 10.0f;
+        auto line = [&](size_t l) { return mode->build(doc, BlockSpan{l, 1}, ps); };
+        CHECK(line(0).hidden);
+        CHECK(line(1).para.style.firstLineIndent == 2.0f && !line(1).hidden);
+        CHECK(line(3).para.style.firstLineIndent == 0.0f);
+        CHECK(mode->contextKey(doc, 1) != 0 && mode->contextKey(doc, 3) == 0);
+        const auto h = line(4);
+        CHECK(h.headingLevel == 1 && u8(h.text) == "第一章");
+        CHECK(!h.para.runs.empty() && h.para.runs[0].style.font.weight == 700 && h.para.runs[0].style.size > ps.size);
+        const auto e = line(5);
+        CHECK(e.para.style.align == typeset::Align::End && e.endIndent == 20.0f);
+        CHECK(line(4).endIndent == 0.0f);
+        const auto br = line(6);
+        CHECK(br.hidden && br.breakBefore == typeset::block::BreakKind::Page);
+        const auto bold = line(7);
+        CHECK(u8(bold.text) == "太字" && !bold.para.runs.empty() && bold.para.runs[0].style.font.weight == 700);
+        // an edit that opens a note changes the context of the lines below it
+        ec::Document plain("あ\nい");
+        CHECK(mode->contextKey(plain, 1) == 0);
+        plain.replace(0, 0, "［＃ここから３字下げ］");
+        CHECK(mode->contextKey(plain, 1) != 0);
     }
     std::printf("%d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;

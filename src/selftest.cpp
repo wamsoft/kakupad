@@ -799,7 +799,7 @@ bool App::selftestStep(int step) {
             namespace fs = std::filesystem;
             const std::string file = dir + "/save_test.txt";
             loadText("abc\n");
-            bom_ = true;
+            encoding_ = typeset::text::TextEncoding::Utf8Bom;
             ed.insertText("x");
             const bool saved = saveFile(file);
             std::ifstream in(fs::u8path(file), std::ios::binary);
@@ -815,7 +815,32 @@ bool App::selftestStep(int step) {
             const std::string before = path_;
             const bool openedFolder = openFile(dir);
             logf("open a folder refused: %s\n", !openedFolder && path_ == before ? "ok" : "WRONG");
-            bom_ = false;
+            // Shift_JIS: read, edited and written back in Shift_JIS; a character it lacks refuses the save
+            {
+                const std::string sjisFile = dir + "/sjis_test.txt";
+                {
+                    std::ofstream out(fs::u8path(sjisFile), std::ios::binary);
+                    out << "\x93\xFA\x96\x7B\x8C\xEA\r\n";   // 日本語 CR LF
+                }
+                const bool opened = openFile(sjisFile);
+                const bool asSjis = encoding_ == typeset::text::TextEncoding::ShiftJis;
+                const bool text = ed.text().rfind("日本語", 0) == 0;
+                ed.setSelection(0, 0);
+                ed.insertText("新");
+                const bool savedSjis = saveFile(sjisFile);
+                std::ifstream sin(fs::u8path(sjisFile), std::ios::binary);
+                std::stringstream sgot;
+                sgot << sin.rdbuf();
+                sin.close();
+                logf("shift_jis open / save: %s\n",
+                     opened && asSjis && text && savedSjis && sgot.str() == "\x90\x56\x93\xFA\x96\x7B\x8C\xEA\r\n" ? "ok" : "WRONG");
+                ed.insertText("\xF0\x9F\x98\x80");   // 😀: not in Shift_JIS
+                const bool savedEmoji = saveFile(sjisFile);
+                logf("shift_jis unmappable refused: %s\n", !savedEmoji && ed.isModified() ? "ok" : "WRONG");
+                ed.undo();
+                ed.markSaved();
+            }
+            encoding_ = typeset::text::TextEncoding::Utf8;
             // regex replace of one hit sees the text around it (lookahead)
             loadText("foobar foobaz\n");
             query_ = "(foo)(?=bar)";
@@ -841,6 +866,58 @@ bool App::selftestStep(int step) {
             Settings bad;
             bad.load(sfile);
             logf("bad numbers in settings ignored: tabWidth %d, wheelLines %d (%s)\n", bad.tabWidth, bad.wheelLines, bad.tabWidth == Settings{}.tabWidth && bad.wheelLines == 7 ? "ok" : "WRONG");
+            break;
+        }
+        case 67: {
+            // a Shift_JIS text with Aozora Bunko notes: prose mode, notes over lines, page break on the pages
+            openFile(dataDir() + "/../tests/aozora_sample_sjis.txt");
+            logf("aozora sample: %s, %s\n", typeset::text::encodingName(encoding_), mode_ == proseMode_.get() ? "prose" : "WRONG mode");
+            pageView_->setFitWhole(true);
+            openPdf(true);
+            break;
+        }
+        case 68: {
+            static int waits = 0;
+            if (pageView_->pending() && waits++ < 1000) {
+                SDL_Delay(10);
+                repeatStep_ = true;
+                return true;
+            }
+            waits = 0;
+            shot("29_pages_aozora.png");
+            // ［＃改ページ］ starts the second chapter on page 2
+            logf("aozora pages: %zu (%s)\n", pageView_->pageCount(), pageView_->pageCount() == 2 ? "ok" : "WRONG");
+            for (const std::string& w : pageView_->warnings()) logf("  warning: %s\n", w.c_str());
+            openPdf(false);
+            break;
+        }
+        case 69: {
+            // the encoding list: reopen in another encoding, save in another one
+            namespace fs = std::filesystem;
+            const std::string title = "試しの物語";
+            reopenInEncoding("utf-8");   // Shift_JIS bytes read as UTF-8: replacement characters
+            const bool asUtf8 = encoding_ == typeset::text::TextEncoding::Utf8 && ed.text().find("\xEF\xBF\xBD") != std::string::npos;
+            reopenInEncoding("auto");
+            const bool back = encoding_ == typeset::text::TextEncoding::ShiftJis && ed.text().find(title) != std::string::npos;
+            logf("reopen in an encoding: %s\n", asUtf8 && back ? "ok" : "WRONG");
+            const std::string copy = dir + "/aozora_copy.txt";
+            std::error_code fe;
+            fs::copy_file(fs::u8path(path_), fs::u8path(copy), fs::copy_options::overwrite_existing, fe);
+            openFile(copy);
+            saveInEncoding("utf-8");
+            std::ifstream in(fs::u8path(copy), std::ios::binary);
+            std::stringstream got;
+            got << in.rdbuf();
+            in.close();
+            const std::string bytes = got.str();
+            logf("save in an encoding: %s\n", encoding_ == typeset::text::TextEncoding::Utf8 && typeset::text::isValidUtf8(bytes) &&
+                                                      bytes.rfind(title, 0) == 0 && !ed.isModified() ? "ok" : "WRONG");
+            encPickerOpen_ = true;
+            break;
+        }
+        case 70: {
+            shot("30_encoding_picker.png");
+            encPickerOpen_ = false;
             break;
         }
         default:

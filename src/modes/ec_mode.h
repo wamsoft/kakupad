@@ -29,7 +29,9 @@
 #include <vector>
 
 #include "ec/document.h"
+#include "typeset/block/block.hpp"
 #include "typeset/inl/paragraph.hpp"
+#include "typeset/notation/notation.hpp"
 #include "typeset/writing_mode.hpp"
 
 namespace ects {
@@ -58,11 +60,8 @@ struct PreviewSettings {
     typeset::WritingMode wm = typeset::WritingMode::HorizontalTb;
 };
 
-/// A UTF-16 range of a block's text set in a language other than the document's.
-struct LanguageSpan {
-    size_t start = 0, end = 0;
-    std::string language;
-};
+/// A UTF-16 range of a block's text set in a language other than the document's (empty: the document's).
+using LanguageSpan = typeset::notation::LanguageSpan;
 
 struct PreviewBlock {
     BlockSpan span;
@@ -70,7 +69,12 @@ struct PreviewBlock {
     std::u16string text;               // para.text(), kept for the source map
     std::vector<uint32_t> u16ToByte;   // size text.size() + 1; byte offsets from lineStart(span.firstLine)
     bool blank = false;                // spacing only (an empty line)
+    bool hidden = false;               // a line of notes only (［＃改ページ］ ［＃ここから２字下げ］): takes no space
     std::vector<LanguageSpan> languages;   // from ［＃言語 xx］ notation; sorted, disjoint
+    std::vector<typeset::notation::StyleSpan> styles;   // bold / italic / sideline from the notes
+    int headingLevel = 0;              // ［＃大見出し］ 1, 中 2, 小 3; 0 = not a heading
+    typeset::block::BreakKind breakBefore = typeset::block::BreakKind::Auto;   // ［＃改ページ］ ［＃改段］ (pages only)
+    float endIndent = 0.0f;            // pt kept free at the line end (［＃地からN字上げ］), with para aligned to the end
 
     /// UTF-16 index of the first visible character at or after relByte (markup maps forward).
     size_t toU16(size_t relByte) const;
@@ -91,6 +95,13 @@ public:
     }
 
     virtual bool hasPreview() const { return false; }
+    /// What a line's preview depends on besides its own text (prose: the ［＃ここから…］ notes above it). A block
+    /// built when this was different must be built again. 0 when nothing.
+    virtual uint64_t contextKey(const ec::Document& doc, size_t line) const {
+        (void)doc;
+        (void)line;
+        return 0;
+    }
     /// The preview is the whole document set by the host (Markdown: jtypeset's converter), not split() / build().
     virtual bool wholeDocumentPreview() const { return false; }
     /// Group lines [fromLine, toLine) into blocks covering exactly that range. Default: one block per line.
@@ -109,14 +120,11 @@ std::unique_ptr<Mode> makeMarkdownMode();
 
 /// Japanese prose. One document line is one paragraph; an empty line is a blank block.
 /// Preview: JLReq composition (punctuation squeezing, kinsoku, justification,
-/// Japanese-Latin spacing), horizontal or vertical. Markup understood (the
-/// notation common on Japanese novel sites):
-///   ｜親文字《るび》  |親文字《るび》   ruby over the text between the bar and 《
-///   漢字《かんじ》                      ruby over the run of kanji just before 《
-///   《《傍点》》                        emphasis dots (sesame)
-///   ｜《                               a literal 《
-///   ［＃言語 en］…［＃言語終わり］     the text between is in that language (to the line end
-///                                      if not closed); ［＃言語 ja］ keeps Latin letters Japanese
+/// Japanese-Latin spacing), horizontal or vertical. The notation is jtypeset's
+/// (typeset/notation, docs/text-notation.md): ruby ｜親文字《るび》 and 漢字《かんじ》,
+/// emphasis 《《傍点》》, the escape ｜《, Aozora Bunko notes ［＃…］ (headings, emphasis and sidelines,
+/// indents, end alignment, page breaks, bold, tate-chu-yoko …) and the language notes ［＃言語 xx］.
+/// Notes spanning lines (［＃ここから２字下げ］ … ［＃ここで字下げ終わり］) carry over to the lines below.
 /// In vertical writing, runs of one or two half-width digits (PreviewSettings::tcyDigits) and !? / !! / ?!
 /// are set upright (tate-chu-yoko); short capital abbreviations can stand upright (PreviewSettings::uprightCapitals).
 /// Runs of Latin letters (with the spaces, digits and quotes between and around them) are
@@ -129,10 +137,11 @@ std::unique_ptr<Mode> makeProseMode();
 /// covering [0, text.size()) in order. Runs in the document's language carry an empty language.
 std::vector<LanguageSpan> languageRuns(const PreviewBlock& b, const std::string& latinLanguage);
 
-/// Parse one prose line (exposed for tests). Fills text / u16ToByte / annotations of the block.
-/// In vertical writing, runs of 1..tcyDigits half-width digits become tate-chu-yoko.
+/// Parse one prose line (exposed for tests). Fills text / u16ToByte / annotations / languages / styles and the
+/// line's role of the block. In vertical writing, runs of 1..tcyDigits half-width digits become tate-chu-yoko.
+/// `state` is the notes open at the line start (［＃ここから…］); it is left as they are at the line end.
 void parseProseLine(std::string_view line, bool vertical, PreviewBlock& out, std::vector<ColorSpan>* spans = nullptr,
-                    int tcyDigits = 2);
+                    int tcyDigits = 2, typeset::notation::State* state = nullptr);
 
 /// Abbreviations to set upright in vertical writing: runs of 1..maxLetters capital letters (A-Z) that are not
 /// part of a longer word or of an English phrase (no ASCII letter or digit next to them, even across spaces).

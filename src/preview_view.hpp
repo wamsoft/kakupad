@@ -78,6 +78,7 @@ private:
     struct Block {
         ects::BlockSpan span;
         std::optional<ects::PreviewBlock> src;
+        uint64_t ctx = 0;              // the mode's contextKey when src was built
         std::optional<typeset::inl::ParagraphFragment> frag;
         float extent = 0.0f;           // along the block axis (pt), valid when frag is set
         SDL_Texture* tex = nullptr;

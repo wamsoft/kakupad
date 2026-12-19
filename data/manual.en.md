@@ -34,9 +34,17 @@ A document opens in one of three modes. Click the mode name in the status bar (t
 | `｜親文字《おやもじ》` | ruby (`｜` marks where the base text starts) |
 | `漢字《かんじ》` | ruby (the run of kanji is the base text) |
 | `《《強調》》` | emphasis dots |
+| `｜《` | a literal `《` |
+| `［＃「…」に傍点］` `［＃「…」に傍線］` `［＃太字］…［＃太字終わり］` and so on | Aozora Bunko notes (emphasis dots, sidelines, bold, italic, tate-chu-yoko, ruby) |
+| `［＃「…」は大見出し］` (also 中, 小) | make the line a heading |
+| `［＃３字下げ］` `［＃ここから２字下げ］`…`［＃ここで字下げ終わり］` | indent |
+| `［＃地付き］` `［＃地から３字上げ］` | push the line to its end |
+| `［＃改ページ］` | page break (PDF screen) |
 | `［＃言語 en］…［＃言語終わり］` | set this part in that language (English here) |
 
-Runs of Latin letters are set as English automatically unless the setting is off.
+Runs of Latin letters are set as English automatically unless the setting is off. Notes `［＃…］` that are not
+understood are left out of the preview. The full rules are jtypeset's "text notation"
+(https://wamsoft.github.io/jtypeset/text-notation/).
 
 ## Preview
 
@@ -74,7 +82,15 @@ Runs of Latin letters are set as English automatically unless the setting is off
 | Ctrl+Shift+S | save as |
 | Ctrl+Q | quit (asks about unsaved changes) |
 
-You can also drop a file on the window. A UTF-8 BOM and the newline style are kept as they were.
+You can also drop a file on the window. The encoding (UTF-8, UTF-16, Shift_JIS) is detected when the file is opened
+and shown in the status bar. Saving writes the same encoding, BOM and newline style back. When the text has characters
+Shift_JIS cannot hold (emoji, for example), kakupad asks whether to save it as UTF-8 instead.
+
+Press the encoding in the status bar ("Shift_JIS ▲" and so on) to choose another one:
+
+- "Reopen with encoding" reads the file again in that encoding, when the detection guessed wrong and the text is garbled
+  (unsaved edits are lost, so kakupad asks first).
+- "Save with encoding" writes the document in that encoding from now on; a document with a file is saved at once.
 
 ### Editing
 
