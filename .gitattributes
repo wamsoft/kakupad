@@ -4,3 +4,5 @@
 *.ico binary
 *.icns binary
 *.pkb binary
+# Shift_JIS・CR LF の見本は、文字コードと改行の判定を試すのでバイトのまま持つ
+tests/aozora_sample_sjis.txt -text

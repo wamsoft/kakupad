@@ -38,6 +38,7 @@ type State = {
   newline: string; encoding: string; status: string;
   find: Find;
   editorWidth: number; mode: string; modeLabel: string; codeLanguage: string; codeLanguageLabel: string; langChoice: string; langAuto: string;
+  encPickerOpen: boolean; encodingKey: string; canReopen: boolean;
   langPickerOpen: boolean; languages: { key: string; label: string }[]; hasPreview: boolean; preview: boolean; vertical: boolean; canVertical: boolean;
   pdfOpen: boolean; helpOpen: boolean; pdfFit: string; pageMarkdown: boolean; pageCount: number;
   wrap: boolean;
@@ -54,7 +55,7 @@ type Command =
   | { type: "findOption"; key: string }
   | { type: "replaceOne" } | { type: "replaceAll" }
   | { type: "focusEditor" }
-  | { type: "preview" } | { type: "vertical" } | { type: "mode" } | { type: "wrap" } | { type: "pdf"; open: boolean } | { type: "pdfSave" } | { type: "help"; open: boolean } | { type: "langPicker"; open: boolean } | { type: "language"; value: string } | { type: "pdfFit"; fit: string }
+  | { type: "preview" } | { type: "vertical" } | { type: "mode" } | { type: "wrap" } | { type: "pdf"; open: boolean } | { type: "pdfSave" } | { type: "help"; open: boolean } | { type: "langPicker"; open: boolean } | { type: "encPicker"; open: boolean } | { type: "reopenEncoding"; value: string } | { type: "saveEncoding"; value: string } | { type: "language"; value: string } | { type: "pdfFit"; fit: string }
   | { type: "settings"; open: boolean }
   | { type: "settingsTab"; tab: string }
   | { type: "setting"; key: string; value?: number | boolean | string };
@@ -65,7 +66,7 @@ const initial: State = {
   line: 1, column: 1, carets: 1, selected: 0, newline: "LF", encoding: "UTF-8", status: "",
   find: { open: false, replace: false, query: "", replacement: "", preedit: "", field: "", count: 0, current: -1,
           caseSensitive: false, regex: false, wholeWord: false, error: "" },
-  editorWidth: 1100, mode: "code", modeLabel: "", codeLanguage: "", codeLanguageLabel: "", langChoice: "auto", langAuto: "", langPickerOpen: false, languages: [], hasPreview: false, preview: false, vertical: false, canVertical: true, pdfOpen: false, helpOpen: false, pdfFit: "page", pageMarkdown: false, pageCount: 0, wrap: false,
+  editorWidth: 1100, mode: "code", modeLabel: "", codeLanguage: "", codeLanguageLabel: "", langChoice: "auto", langAuto: "", langPickerOpen: false, encPickerOpen: false, encodingKey: "utf-8", canReopen: false, languages: [], hasPreview: false, preview: false, vertical: false, canVertical: true, pdfOpen: false, helpOpen: false, pdfFit: "page", pageMarkdown: false, pageCount: 0, wrap: false,
   lang: "ja", settingsOpen: false, settingsTab: "editor", settingsPath: "", version: "", dpiLocked: false,
   settings: { editorFontSize: 15, editorLineHeight: 1.5, tabWidth: 4, insertSpaces: false, autoIndent: true,
               coalesceTyping: true, lineNumbers: true, highlightLine: true, wheelLines: 3, wrapCode: false, codeColors: true, wrapProse: true, previewFontSize: 16, previewVertical: false, autoEnglish: true,
@@ -460,6 +461,54 @@ function LanguagePicker(props: { s: () => State; send: (c: Command) => void }) {
   );
 }
 
+// ---- the encoding list, opened from the status bar ----------------------------------------
+
+const ENC_W = 520;
+const ENCODINGS: { key: string; label: string }[] = [
+  { key: "utf-8", label: "UTF-8" }, { key: "utf-8-bom", label: "UTF-8 (BOM)" }, { key: "utf-16le", label: "UTF-16 LE" },
+  { key: "utf-16be", label: "UTF-16 BE" }, { key: "shift_jis", label: "Shift_JIS" },
+];
+
+function EncodingPicker(props: { s: () => State; send: (c: Command) => void }) {
+  const s = props.s;
+  const cell = (n: number) => (ENC_W - 32 - 6 * (n - 1)) / n;
+  const item = (label: string, on: boolean, w: number, press: () => void, enabled = true) => (
+    <View class={on ? "h-[28] px-2 rounded-md items-center justify-center bg-sky-600 focus:bg-sky-500"
+              : enabled ? "h-[28] px-2 rounded-md items-center justify-center bg-slate-100 focus:bg-slate-200 active:bg-sky-200"
+              : "h-[28] px-2 rounded-md items-center justify-center bg-slate-50"}
+          style={{ width: w }} focusable={enabled} onPress={() => { if (enabled) press(); }}>
+      <Text class={on ? "text-sm text-white" : enabled ? "text-sm text-slate-800" : "text-sm text-slate-400"}>{label}</Text>
+    </View>
+  );
+  // reopening: UTF-8 with and without a BOM read the same, so one button for both
+  const reopen = [{ key: "auto", label: tr("自動判定", "Detect") }].concat(ENCODINGS.filter((e) => e.key !== "utf-8-bom"));
+  const panelH = 150;
+  return (
+    <View class="absolute left-0 top-0" style={{ width: s().width, height: s().height }}>
+      <View class="absolute left-0 top-0" style={{ width: s().width, height: s().height }}
+            onPress={() => props.send({ type: "encPicker", open: false })} />
+      <View class="absolute flex-col rounded-lg bg-white px-4 pt-3 pb-3 gap-[6] border border-slate-300"
+            style={{ width: ENC_W, height: panelH, insetL: Math.max(8, s().width - ENC_W - 8),
+                     insetT: Math.max(8, s().height - s().bottom - panelH - 4) }}>
+        <Text class="text-sm text-slate-900 font-bold">{tr("この文字コードで開き直す", "Reopen with encoding")}</Text>
+        <View class="flex-row gap-[6]">
+          <For each={reopen}>
+            {(e) => item(e.label, false, cell(reopen.length),
+                         () => props.send({ type: "reopenEncoding", value: e.key }), s().canReopen)}
+          </For>
+        </View>
+        <Text class="text-sm text-slate-900 font-bold mt-2">{tr("この文字コードで保存する", "Save with encoding")}</Text>
+        <View class="flex-row gap-[6]">
+          <For each={ENCODINGS}>
+            {(e) => item(e.label, e.key === s().encodingKey, cell(ENCODINGS.length),
+                         () => props.send({ type: "saveEncoding", value: e.key }))}
+          </For>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 // ---- the PDF screen: page settings on the left, the pages (drawn by the app) on the right ----------
 
 const PDF_PANEL_W = 360;   // keep in sync with kPdfPanelW in src/app.cpp
@@ -583,13 +632,21 @@ function App() {
           </View>
         </Show>
         <Text class="text-xs text-slate-700">{s().newline}</Text>
-        <Text class="text-xs text-slate-700">{s().encoding}</Text>
+        <View class={s().encPickerOpen
+                ? "h-[20] px-2 rounded items-center justify-center bg-sky-600"
+                : "h-[20] px-2 rounded items-center justify-center bg-slate-300 focus:bg-slate-400 active:bg-sky-300"}
+              focusable onPress={() => send({ type: "encPicker", open: !s().encPickerOpen })}>
+          <Text class={s().encPickerOpen ? "text-xs text-white" : "text-xs text-slate-800"}>{s().encoding + " ▲"}</Text>
+        </View>
       </View>
       <Show when={s().find.open}>
         <FindBox s={s} send={send} />
       </Show>
       <Show when={s().langPickerOpen}>
         <LanguagePicker s={s} send={send} />
+      </Show>
+      <Show when={s().encPickerOpen}>
+        <EncodingPicker s={s} send={send} />
       </Show>
       <Show when={s().pdfOpen}>
         <PdfPanel s={s} send={send} />

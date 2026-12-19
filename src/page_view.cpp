@@ -175,20 +175,33 @@ void PageView::buildProse(std::vector<page::Page>& out) {
     const ec::Document& doc = ed_.document();
     blocks_.clear();
     block::Flow flow;
+    block::BreakKind pendingBreak = block::BreakKind::Auto;
     for (const ects::BlockSpan& span : mode_->split(doc, 0, doc.lineCount())) {
         ects::PreviewBlock b = mode_->build(doc, span, s);
-        if (b.blank) {   // an empty line: one line of space (an ideographic space sets a line of the right pitch)
+        // a break note (［＃改ページ］) stands on a line of its own or at the head of the line it breaks before
+        if (b.breakBefore != block::BreakKind::Auto && (pendingBreak == block::BreakKind::Auto || b.breakBefore == block::BreakKind::Page))
+            pendingBreak = b.breakBefore;
+        block::BlockStyle bs;
+        if (!b.hidden) {
+            bs.breakBefore = pendingBreak;
+            pendingBreak = block::BreakKind::Auto;
+        }
+        if (b.hidden) {   // notes only: no space, but one block per line keeps the flow's blocks in step with blocks_
+            flow.add(block::SpacerBlock{0.0f, {}});
+        } else if (b.blank) {   // an empty line: one line of space (an ideographic space sets a line of the right pitch)
             TextStyle ts;
             ts.font.family = s.family;
             ts.size = s.size;
             ParagraphStyle ps;
             ps.lineHeight = b.para.style.lineHeight;
             ps.firstLineIndent = 0.0f;
-            flow.addParagraph(inl::Paragraph::plain(u"\u3000", ts, ps));
+            flow.addParagraph(inl::Paragraph::plain(u"\u3000", ts, ps), bs);
         } else {
             inl::Paragraph p = b.para;
             p.style.lineBreak.strategy = LineBreakStrategy::KnuthPlass;   // pages: the whole paragraph is weighed
-            flow.addParagraph(std::move(p));
+            bs.endIndent = b.endIndent;
+            bs.keepWithNext = b.headingLevel > 0;
+            flow.addParagraph(std::move(p), bs);
         }
         blocks_.push_back(std::move(b));
     }

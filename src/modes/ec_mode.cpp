@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <mutex>
 
 #include "ec/utf8.h"
 
@@ -57,329 +58,85 @@ public:
 };
 
 // ---- prose --------------------------------------------------------------------
+//
+// The notation itself is jtypeset's (typeset/notation): this part only turns a parsed line into a
+// preview block and keeps the notes that run over several lines (［＃ここから…］) per line start.
 
-constexpr char32_t kBar = U'｜', kAsciiBar = U'|', kOpen = U'《', kClose = U'》';
-constexpr size_t kMaxBase = 20, kMaxRuby = 30, kMaxEmphasis = 100;
-
-bool isKanji(char32_t c) {
-    return (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3400 && c <= 0x4DBF) || (c >= 0xF900 && c <= 0xFAFF) ||
-           (c >= 0x20000 && c <= 0x3FFFF) || c == U'々' || c == U'〆' || c == U'〇' || c == U'ヶ';
-}
-
-bool isBlankChar(char32_t c) { return c == U' ' || c == U'\t' || c == U'\u3000'; }
-
-struct Cp {
-    char32_t c;
-    uint32_t pos, len;
-};
+namespace notation = typeset::notation;
 
 const Color kMarkup = Color::rgb(160, 160, 160);
 const Color kRuby = Color::rgb(20, 125, 140);
 const Color kEmphasis = Color::rgb(170, 80, 40);
+const Color kNote = Color::rgb(130, 130, 175);
 
-constexpr char32_t kTagOpen = U'［', kTagHash = U'＃', kTagClose = U'］';
-constexpr size_t kMaxTag = 40;
-
-/// "言語 en" / "言語:en" / "言語　en-US" → code. Codes are BCP 47-ish: letters, digits and hyphens.
-bool parseLanguageTag(const std::string& tag, std::string& code) {
-    const std::string head = "言語";
-    if (tag.compare(0, head.size(), head) != 0) return false;
-    size_t i = head.size();
-    const std::string fullSpace = "\u3000", fullColon = "：";
-    bool sep = false;
-    while (i < tag.size()) {
-        if (tag[i] == ' ' || tag[i] == ':') { ++i; sep = true; continue; }
-        if (tag.compare(i, fullSpace.size(), fullSpace) == 0) { i += fullSpace.size(); sep = true; continue; }
-        if (tag.compare(i, fullColon.size(), fullColon) == 0) { i += fullColon.size(); sep = true; continue; }
-        break;
+Color markupColor(notation::MarkupKind k) {
+    switch (k) {
+    case notation::MarkupKind::Ruby: return kRuby;
+    case notation::MarkupKind::Emphasis: return kEmphasis;
+    case notation::MarkupKind::Note: return kNote;
+    default: return kMarkup;
     }
-    if (!sep || i >= tag.size()) return false;
-    code = tag.substr(i);
-    if (code.size() > 35 || !std::isalpha((unsigned char)code[0])) return false;
-    for (char ch : code)
-        if (!std::isalnum((unsigned char)ch) && ch != '-' && ch != '_') return false;
-    return true;
 }
 
-bool isLatinLetter(char16_t c) {
-    return (c >= u'A' && c <= u'Z') || (c >= u'a' && c <= u'z') || (c >= 0x00C0 && c <= 0x024F && c != 0x00D7 && c != 0x00F7) ||
-           (c >= 0x1E00 && c <= 0x1EFF);
+/// The parts of a block that notation's helpers look at.
+notation::Line lineOf(const PreviewBlock& b) {
+    notation::Line l;
+    l.text = b.text;
+    l.annotations = b.para.annotations;
+    l.languages = b.languages;
+    return l;
 }
-/// Characters that join Latin words into one run: ASCII spaces, digits and punctuation,
-/// Latin-1 punctuation, the curly quotes and the hyphens up to the en dash.
-bool isLatinJoiner(char16_t c) {
-    return (c >= 0x20 && c <= 0x7E) || (c >= 0xA0 && c <= 0xBF) || (c >= 0x2010 && c <= 0x2013) || (c >= 0x2018 && c <= 0x201F);
-}
-/// May stand before the first letter of a Latin run (opening quotes and brackets).
-bool isLatinLead(char16_t c) {
-    return c == u'"' || c == u'\'' || c == u'(' || c == u'[' || c == 0x2018 || c == 0x201C || c == 0x00AB;
-}
-/// May stand after the last letter (closing quotes, apostrophes, sentence punctuation, digits,
-/// and the + # / of C++, C# and URLs).
-bool isLatinTail(char16_t c) {
-    return c == u'"' || c == u'\'' || c == u')' || c == u']' || c == u'.' || c == u',' || c == u'!' || c == u'?' ||
-           c == u':' || c == u';' || c == u'+' || c == u'#' || c == u'/' || c == 0x2019 || c == 0x201D || c == 0x00BB ||
-           (c >= u'0' && c <= u'9');
-}
-bool isAsciiDigit(char16_t c) { return c >= u'0' && c <= u'9'; }
 
-bool isAsciiAlnum(char16_t c) { return (c >= u'0' && c <= u'9') || (c >= u'A' && c <= u'Z') || (c >= u'a' && c <= u'z'); }
-
-void addTateChuYoko(PreviewBlock& b, int maxDigits) {
-    const std::u16string& t = b.text;
-    auto overlapsRuby = [&](size_t s, size_t e) {
-        for (const auto& a : b.para.annotations)
-            if (a.type == inl::AnnotationType::Ruby && a.start < e && s < a.end) return true;
-        return false;
+/// FNV-1a over the fields of a State (0 for the empty state, so plain text costs nothing).
+uint64_t stateKey(const notation::State& st) {
+    if (st == notation::State{}) return 0;
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&](const void* p, size_t n) {
+        for (size_t i = 0; i < n; ++i) h = (h ^ ((const unsigned char*)p)[i]) * 1099511628211ull;
     };
-    for (size_t i = 0; i < t.size();) {
-        size_t j = i;
-        if (t[i] >= u'0' && t[i] <= u'9') {
-            while (j < t.size() && t[j] >= u'0' && t[j] <= u'9') ++j;
-            const bool before = i > 0 && (isAsciiAlnum(t[i - 1]) || t[i - 1] == u'.' || t[i - 1] == u',');
-            const bool after = j < t.size() && (isAsciiAlnum(t[j]) || t[j] == u'.' || t[j] == u',');
-            if (j - i <= (size_t)std::max(0, maxDigits) && !before && !after && !overlapsRuby(i, j))
-                b.para.annotations.push_back(inl::Annotation::tateChuYoko(i, j));
-            i = j;
-        } else if ((t[i] == u'!' || t[i] == u'?') && i + 1 < t.size() && (t[i + 1] == u'!' || t[i + 1] == u'?')) {
-            j = i + 2;
-            const bool more = (i > 0 && (t[i - 1] == u'!' || t[i - 1] == u'?')) || (j < t.size() && (t[j] == u'!' || t[j] == u'?'));
-            if (!more && !overlapsRuby(i, j)) b.para.annotations.push_back(inl::Annotation::tateChuYoko(i, j));
-            i = j;
-        } else {
-            ++i;
-        }
-    }
+    const unsigned char flags = (unsigned char)((st.bold ? 1 : 0) | (st.italic ? 2 : 0) | (st.indent ? 4 : 0) | (st.endAlignEm ? 8 : 0));
+    mix(&flags, 1);
+    mix(&st.indentEm, sizeof st.indentEm);
+    mix(&st.wrapIndentEm, sizeof st.wrapIndentEm);
+    const float end = st.endAlignEm.value_or(0.0f);
+    mix(&end, sizeof end);
+    return h | 1;   // never 0
 }
 
 }  // namespace
 
-void parseProseLine(std::string_view line, bool vertical, PreviewBlock& b, std::vector<ColorSpan>* spans, int tcyDigits) {
-    std::vector<Cp> cps;
-    for (size_t i = 0; i < line.size();) {
-        size_t len = 1;
-        const uint32_t c = ec::utf8::decode(line, i, len);
-        cps.push_back(Cp{(char32_t)c, (uint32_t)i, (uint32_t)len});
-        i += len;
-    }
-    const uint32_t lineEnd = (uint32_t)line.size();
-    auto posOf = [&](size_t k) { return k < cps.size() ? cps[k].pos : lineEnd; };
-    auto markup = [&](size_t k0, size_t k1, Color c) {   // code points [k0, k1)
-        if (spans && k1 > k0) spans->push_back(ColorSpan{posOf(k0), posOf(k1), c});
-    };
-    b.text.clear();
-    b.u16ToByte.clear();
-    size_t kanjiRun = SIZE_MAX;   // u16 index where the trailing run of kanji starts
-    auto emit = [&](const Cp& cp) {
-        const size_t u = b.text.size();
-        if (cp.c >= 0x10000) {
-            b.text.push_back((char16_t)(0xD800 + ((cp.c - 0x10000) >> 10)));
-            b.text.push_back((char16_t)(0xDC00 + ((cp.c - 0x10000) & 0x3FF)));
-            b.u16ToByte.push_back(cp.pos);
-            b.u16ToByte.push_back(cp.pos);
-        } else {
-            b.text.push_back((char16_t)cp.c);
-            b.u16ToByte.push_back(cp.pos);
-        }
-        if (isKanji(cp.c)) {
-            if (kanjiRun == SIZE_MAX) kanjiRun = u;
-        } else {
-            kanjiRun = SIZE_MAX;
-        }
-    };
-    auto rubyText = [&](size_t k0, size_t k1) {
-        std::u16string r;
-        for (size_t k = k0; k < k1; ++k) r += ec::utf8::toUtf16(line.substr(cps[k].pos, cps[k].len));
-        return r;
-    };
-    // closing 》 for an opening 《 at k (ruby text in between: 1..kMaxRuby, no brackets); SIZE_MAX if none
-    auto findClose = [&](size_t k) -> size_t {
-        for (size_t m = k + 1; m < cps.size() && m - k - 1 <= kMaxRuby; ++m) {
-            if (cps[m].c == kClose) return m > k + 1 ? m : SIZE_MAX;
-            if (cps[m].c == kOpen || cps[m].c == kBar || cps[m].c == kAsciiBar) return SIZE_MAX;
-        }
-        return SIZE_MAX;
-    };
-
-    b.languages.clear();
-    size_t langStart = SIZE_MAX;   // u16 index where an open ［＃言語 xx］ span starts
-    std::string langCode;
-    auto closeLanguage = [&]() {
-        if (langStart != SIZE_MAX && b.text.size() > langStart)
-            b.languages.push_back(LanguageSpan{langStart, b.text.size(), langCode});
-        langStart = SIZE_MAX;
-    };
-
-    size_t k = 0;
-    while (k < cps.size()) {
-        const char32_t c = cps[k].c;
-        if (c == kTagOpen && k + 1 < cps.size() && cps[k + 1].c == kTagHash) {   // ［＃…］
-            size_t end = SIZE_MAX;
-            for (size_t m = k + 2; m < cps.size() && m - k <= kMaxTag; ++m)
-                if (cps[m].c == kTagClose) { end = m; break; }
-            if (end != SIZE_MAX) {
-                const std::string tag(line.substr(cps[k + 2].pos, cps[end].pos - cps[k + 2].pos));
-                std::string code;
-                if (tag == "言語終わり") {
-                    markup(k, end + 1, kMarkup);
-                    closeLanguage();
-                    kanjiRun = SIZE_MAX;
-                    k = end + 1;
-                    continue;
-                }
-                if (parseLanguageTag(tag, code)) {
-                    markup(k, end + 1, kMarkup);
-                    closeLanguage();
-                    langStart = b.text.size();
-                    langCode = code;
-                    kanjiRun = SIZE_MAX;
-                    k = end + 1;
-                    continue;
-                }
-            }
-        }
-        if (c == kBar || c == kAsciiBar) {
-            if (k + 1 < cps.size() && cps[k + 1].c == kOpen) {   // escaped 《
-                markup(k, k + 1, kMarkup);
-                emit(cps[k + 1]);
-                kanjiRun = SIZE_MAX;
-                k += 2;
-                continue;
-            }
-            size_t open = SIZE_MAX;
-            for (size_t m = k + 1; m < cps.size() && m - k - 1 <= kMaxBase; ++m) {
-                if (cps[m].c == kOpen) { open = m; break; }
-                if (cps[m].c == kClose || cps[m].c == kBar || cps[m].c == kAsciiBar) break;
-            }
-            const size_t close = open != SIZE_MAX && open > k + 1 ? findClose(open) : SIZE_MAX;
-            if (close != SIZE_MAX) {
-                markup(k, k + 1, kMarkup);
-                const size_t u0 = b.text.size();
-                for (size_t m = k + 1; m < open; ++m) emit(cps[m]);
-                b.para.annotations.push_back(inl::Annotation::ruby(u0, b.text.size(), rubyText(open + 1, close)));
-                markup(open, open + 1, kMarkup);
-                markup(open + 1, close, kRuby);
-                markup(close, close + 1, kMarkup);
-                kanjiRun = SIZE_MAX;
-                k = close + 1;
-                continue;
-            }
-            emit(cps[k++]);
-            continue;
-        }
-        if (c == kOpen) {
-            if (k + 1 < cps.size() && cps[k + 1].c == kOpen) {   // 《《emphasis》》
-                size_t end = SIZE_MAX;
-                for (size_t m = k + 2; m + 1 < cps.size() && m - k - 2 <= kMaxEmphasis; ++m) {
-                    if (cps[m].c == kClose && cps[m + 1].c == kClose) { end = m; break; }
-                    if (cps[m].c == kOpen) break;
-                }
-                if (end != SIZE_MAX && end > k + 2) {
-                    markup(k, k + 2, kMarkup);
-                    const size_t u0 = b.text.size();
-                    for (size_t m = k + 2; m < end; ++m) emit(cps[m]);
-                    b.para.annotations.push_back(inl::Annotation::emphasis(u0, b.text.size()));
-                    markup(k + 2, end, kEmphasis);
-                    markup(end, end + 2, kMarkup);
-                    kanjiRun = SIZE_MAX;
-                    k = end + 2;
-                    continue;
-                }
-            } else if (kanjiRun != SIZE_MAX) {   // 漢字《かんじ》
-                const size_t close = findClose(k);
-                if (close != SIZE_MAX) {
-                    b.para.annotations.push_back(inl::Annotation::ruby(kanjiRun, b.text.size(), rubyText(k + 1, close)));
-                    markup(k, k + 1, kMarkup);
-                    markup(k + 1, close, kRuby);
-                    markup(close, close + 1, kMarkup);
-                    kanjiRun = SIZE_MAX;
-                    k = close + 1;
-                    continue;
-                }
-            }
-        }
-        emit(cps[k++]);
-    }
-    closeLanguage();
-    b.u16ToByte.push_back(lineEnd);
-    b.blank = std::all_of(cps.begin(), cps.end(), [](const Cp& cp) { return isBlankChar(cp.c); });
-    if (vertical) addTateChuYoko(b, std::min(tcyDigits, 4));
+void parseProseLine(std::string_view line, bool vertical, PreviewBlock& b, std::vector<ColorSpan>* spans, int tcyDigits,
+                    notation::State* state) {
+    notation::Options o;
+    o.vertical = vertical;
+    o.tcyDigits = std::clamp(tcyDigits, 0, 4);
+    o.aozora = true;
+    notation::State local;
+    notation::Line l = notation::parseLine(line, state ? *state : local, o, spans != nullptr);
+    if (spans)
+        for (const auto& m : l.markup) spans->push_back(ColorSpan{m.begin, m.end, markupColor(m.kind)});
+    b.text = std::move(l.text);
+    b.u16ToByte = std::move(l.sourceOfUnit);
+    b.para.annotations = std::move(l.annotations);
+    b.languages = std::move(l.languages);
+    b.styles = std::move(l.styles);
+    b.blank = l.role == notation::LineRole::Blank;
+    b.hidden = l.role == notation::LineRole::Hidden;
+    b.headingLevel = l.role == notation::LineRole::Heading ? std::clamp(l.headingLevel, 1, 3) : 0;
+    b.breakBefore = l.pageBreakBefore     ? typeset::block::BreakKind::Page
+                    : l.columnBreakBefore ? typeset::block::BreakKind::Column
+                                          : typeset::block::BreakKind::Auto;
+    b.para.style.firstLineIndent = l.indentEm;
+    b.para.style.hangingIndent = l.wrapIndentEm;
+    b.endIndent = l.endAlignEm ? *l.endAlignEm : -1.0f;   // em for now; build() makes it pt
 }
 
 std::vector<std::pair<size_t, size_t>> uprightAbbreviations(const PreviewBlock& b, int maxLetters) {
-    std::vector<std::pair<size_t, size_t>> out;
-    if (maxLetters <= 0) return out;
-    const std::u16string& t = b.text;
-    auto isCap = [](char16_t c) { return c >= u'A' && c <= u'Z'; };
-    auto isAsciiLetter = [](char16_t c) { return (c >= u'A' && c <= u'Z') || (c >= u'a' && c <= u'z'); };
-    auto covered = [&](size_t s, size_t e) {
-        for (const auto& a : b.para.annotations)
-            if ((a.type == inl::AnnotationType::Ruby || a.type == inl::AnnotationType::TateChuYoko) && a.start < e && s < a.end)
-                return true;
-        return false;
-    };
-    for (size_t i = 0; i < t.size();) {
-        if (!isCap(t[i])) { ++i; continue; }
-        size_t j = i;
-        while (j < t.size() && isCap(t[j])) ++j;
-        // the neighbours, and the nearest letters across spaces and punctuation, must not be ASCII letters or digits:
-        // PDFs, iOS, Wi-Fi and "He said I am" stay sideways
-        size_t before = i, after = j;
-        const bool touches = (i > 0 && (isAsciiAlnum(t[i - 1]) || t[i - 1] == u'-')) || (j < t.size() && (isAsciiAlnum(t[j]) || t[j] == u'-'));
-        // look past spaces and ASCII punctuation (". I", "I, ") for the nearest letter
-        auto skippable = [&](char16_t c) { return c == u' ' || (c < 0x80 && std::ispunct((unsigned char)c) && c != u'('); };
-        while (before > 0 && skippable(t[before - 1])) --before;
-        while (after < t.size() && skippable(t[after])) ++after;
-        const bool phrase = (before < i && before > 0 && isAsciiLetter(t[before - 1])) || (after > j && after < t.size() && isAsciiLetter(t[after]));
-        if (j - i <= (size_t)maxLetters && !touches && !phrase && !covered(i, j)) out.emplace_back(i, j);
-        i = j;
-    }
-    return out;
+    return notation::uprightAbbreviations(lineOf(b), maxLetters);
 }
 
 std::vector<LanguageSpan> languageRuns(const PreviewBlock& b, const std::string& latinLanguage) {
-    const std::u16string& t = b.text;
-    std::vector<LanguageSpan> spans = b.languages;   // the notation's, then the automatic ones in the gaps
-    if (!latinLanguage.empty()) {
-        std::vector<LanguageSpan> autoSpans;
-        size_t gapStart = 0;
-        auto scanGap = [&](size_t from, size_t to) {
-            for (size_t i = from; i < to;) {
-                if (!isLatinLetter(t[i]) && !isLatinJoiner(t[i])) { ++i; continue; }
-                size_t j = i;
-                while (j < to && (isLatinLetter(t[j]) || isLatinJoiner(t[j]))) ++j;
-                // [i, j) is a stretch of Latin letters and joiners; keep it from its first to its last letter
-                size_t first = i, last = j;
-                while (first < j && !isLatinLetter(t[first])) ++first;
-                while (last > first && !isLatinLetter(t[last - 1])) --last;
-                if (first < last) {
-                    // digits written onto the word (1990s, 3D) belong to it; then the opening quotes and brackets
-                    while (first > i && isAsciiDigit(t[first - 1])) --first;
-                    while (first > i && isLatinLead(t[first - 1])) --first;
-                    while (last < j && isLatinTail(t[last])) ++last;
-                    autoSpans.push_back(LanguageSpan{first, last, latinLanguage});
-                }
-                i = j;
-            }
-        };
-        for (const LanguageSpan& s : b.languages) {
-            scanGap(gapStart, s.start);
-            gapStart = s.end;
-        }
-        scanGap(gapStart, t.size());
-        spans.insert(spans.end(), autoSpans.begin(), autoSpans.end());
-        std::sort(spans.begin(), spans.end(), [](const LanguageSpan& a, const LanguageSpan& c) { return a.start < c.start; });
-    }
-    // fill the gaps with the document's language (empty)
-    std::vector<LanguageSpan> runs;
-    size_t at = 0;
-    for (const LanguageSpan& s : spans) {
-        if (s.start > at) runs.push_back(LanguageSpan{at, s.start, {}});
-        runs.push_back(s);
-        at = s.end;
-    }
-    if (at < t.size() || runs.empty()) runs.push_back(LanguageSpan{at, t.size(), {}});
-    return runs;
+    return notation::languageRuns(lineOf(b), latinLanguage);
 }
 
 namespace {
@@ -395,19 +152,35 @@ public:
         parseProseLine(line, false, scratch, &out);
     }
 
+    uint64_t contextKey(const ec::Document& doc, size_t line) const override { return stateKey(stateAt(doc, line)); }
+
     PreviewBlock build(const ec::Document& doc, BlockSpan span, const PreviewSettings& s) const override {
         PreviewBlock b;
         b.span = span;
         const bool vertical = isVertical(s.wm);
-        parseProseLine(doc.lineText(span.firstLine), vertical, b, nullptr, s.tcyDigits);
+        notation::State st = stateAt(doc, span.firstLine);
+        parseProseLine(doc.lineText(span.firstLine), vertical, b, nullptr, s.tcyDigits, &st);
         TextStyle ts;
         ts.font.family = s.family;
         ts.size = s.size;
         ts.language = s.language;
+        if (b.headingLevel > 0) {
+            const float scale[4] = {1.0f, 1.35f, 1.15f, 1.05f};
+            ts.size = s.size * scale[b.headingLevel];
+            ts.font.weight = 700;
+        }
         ParagraphStyle ps;
         ps.align = Align::Justify;
-        ps.lineHeight = 1.8f;
+        ps.lineHeight = 1.8f * s.size / ts.size;   // a heading keeps the body's line pitch where it fits
         ps.lineBreak.strategy = LineBreakStrategy::Greedy;   // real time; Knuth-Plass is an option for export
+        ps.firstLineIndent = b.para.style.firstLineIndent;
+        ps.hangingIndent = b.para.style.hangingIndent;
+        if (b.endIndent >= 0.0f) {
+            ps.align = Align::End;
+            b.endIndent *= ts.size;
+        } else {
+            b.endIndent = 0.0f;
+        }
         // JLReq: punctuation squeezing, kinsoku, Japanese-Latin spacing (all on by default)
         b.para.runs.clear();
         const std::vector<LanguageSpan> runs = languageRuns(b, s.latinLanguage);
@@ -422,30 +195,60 @@ public:
                 }
             }
         }
-        // runs split at the language runs and at the abbreviations set upright
+        // runs split at the language runs, the bold / italic / sideline spans and the abbreviations set upright
         const auto upright = vertical ? uprightAbbreviations(b, std::min(s.uprightCapitals, 6))
                                       : std::vector<std::pair<size_t, size_t>>{};
-        for (const LanguageSpan& r : runs) {
-            size_t at = r.start;
-            auto push = [&](size_t from, size_t to, bool up) {
-                if (to <= from) return;
-                inl::InlineRun run{b.text.substr(from, to - from), ts};
-                if (!r.language.empty()) run.style.language = r.language;
-                if (up) run.style.orientation = TextOrientation::Upright;
-                b.para.runs.push_back(std::move(run));
-            };
-            for (const auto& u : upright) {
-                if (u.second <= at || u.first >= r.end) continue;
-                const size_t us = std::max(u.first, at), ue = std::min(u.second, r.end);
-                push(at, us, false);
-                push(us, ue, true);
-                at = ue;
+        std::vector<size_t> cuts{0, b.text.size()};
+        for (const auto& r : runs) cuts.insert(cuts.end(), {r.start, r.end});
+        for (const auto& y : b.styles) cuts.insert(cuts.end(), {y.start, y.end});
+        for (const auto& u : upright) cuts.insert(cuts.end(), {u.first, u.second});
+        std::sort(cuts.begin(), cuts.end());
+        cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+        for (size_t k = 0; k + 1 < cuts.size(); ++k) {
+            const size_t from = cuts[k], to = cuts[k + 1];
+            if (from >= to || to > b.text.size()) continue;
+            inl::InlineRun run{b.text.substr(from, to - from), ts};
+            for (const auto& r : runs)
+                if (r.start <= from && to <= r.end && !r.language.empty()) run.style.language = r.language;
+            for (const auto& y : b.styles) {
+                if (!(y.start <= from && to <= y.end)) continue;
+                if (y.style == notation::SpanStyle::Bold) run.style.font.weight = 700;
+                else if (y.style == notation::SpanStyle::Italic) run.style.font.italic = true;
+                else run.style.underline = TextDecoration{};
             }
-            push(at, r.end, false);
+            for (const auto& u : upright)
+                if (u.first <= from && to <= u.second) run.style.orientation = TextOrientation::Upright;
+            b.para.runs.push_back(std::move(run));
         }
         b.para.style = ps;
         return b;
     }
+
+private:
+    /// The notes open at the start of `line`. Lines without ［＃ cannot change them, so only those are parsed;
+    /// the starts of all lines are kept for one version of the document.
+    notation::State stateAt(const ec::Document& doc, size_t line) const {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (cacheDoc_ != &doc || cacheVersion_ != doc.version() || starts_.size() != doc.lineCount()) {
+            cacheDoc_ = &doc;
+            cacheVersion_ = doc.version();
+            starts_.clear();
+            starts_.reserve(doc.lineCount());
+            notation::State st;
+            static const std::string kNoteOpen = "［＃";
+            for (size_t l = 0; l < doc.lineCount(); ++l) {
+                starts_.push_back(st);
+                const std::string text = doc.lineText(l);
+                if (text.find(kNoteOpen) != std::string::npos) notation::parseLine(text, st);
+            }
+        }
+        return line < starts_.size() ? starts_[line] : notation::State{};
+    }
+
+    mutable std::mutex mu_;
+    mutable const ec::Document* cacheDoc_ = nullptr;
+    mutable uint64_t cacheVersion_ = 0;
+    mutable std::vector<notation::State> starts_;
 };
 
 }  // namespace

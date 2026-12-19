@@ -11,9 +11,11 @@
 #include <nlohmann/json.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "typeset/text/encoding.hpp"
 #include "ec_mode.h"
 #include "editor_view.hpp"
 #include "md_preview_view.hpp"
@@ -63,6 +65,7 @@ private:
     void setMode(const ects::Mode* mode);
     void updateCodeLanguage();   // code mode: colour by the file's language, or the one chosen
     void chooseLanguage(const std::string& choice);   // "auto" (from the file name), "none", or a language
+    bool encPickerOpen_ = false;                    // the encoding list (status bar)
     std::string langChoice_ = "auto";               // for this document; opening a file sets it back to auto
     bool langPickerOpen_ = false;
     void setPreview(bool open);
@@ -73,7 +76,11 @@ private:
     void openDialog();
     ec::SearchQuery searchQuery() const;   // the find box's query
     void saveDialog();
-    bool openFile(const std::string& path);
+    /// Open a file; `force` reads it in that encoding instead of detecting one (reopening in another encoding).
+    bool openFile(const std::string& path, std::optional<typeset::text::TextEncoding> force = std::nullopt);
+    void reopenInEncoding(const std::string& key);
+    void saveInEncoding(const std::string& key);
+    static std::string encodingKey(typeset::text::TextEncoding e);
     bool saveFile(const std::string& path);
     bool confirmDiscard();
     void updateTitle();
@@ -153,7 +160,7 @@ private:
 
     // file
     std::string path_;
-    bool bom_ = false;
+    typeset::text::TextEncoding encoding_ = typeset::text::TextEncoding::Utf8;   // read from the file, kept on save
 
     // find
     Focus focus_ = Focus::Editor;

@@ -154,6 +154,16 @@ void App::init() {
     fonts_.loadFile(fontDir + "/NotoSansArabic-Regular.ttf", "arabic");
     fonts_.loadFile(fontDir + "/NotoSansHebrew-Regular.ttf", "hebrew");
     fonts_.loadFile(fontDir + "/NotoColorEmoji.ttf", "emoji");
+    // bold (［＃太字］, headings) under the same names; opened the first time a bold run needs it
+    static const std::pair<const char*, const char*> kBold[] = {{"NotoSerifJP-Bold.otf", "serif-ja"}, {"NotoSansJP-Bold.otf", "sans-ja"}};
+    for (const auto& [file, family] : kBold) {
+        typeset::font::FontDeclaration bold;
+        bold.key = std::string(family) + "-bold";
+        bold.path = fontDir + "/" + file;
+        bold.family = {family};
+        bold.weight = 700;
+        fonts_.declare(bold);
+    }
     declareSystemFallbacks(fonts_);
     view_ = std::make_unique<EditorView>(ren_, fonts_);
     preview_ = std::make_unique<PreviewView>(ren_, fonts_, view_->editor());
@@ -296,7 +306,7 @@ PreviewPane& App::pane() const {
 }
 
 bool App::inPreview(float x, float y) const {
-    return !settingsOpen_ && !pdfOpen_ && !langPickerOpen_ && !helpOpen_ && previewOpen_ && pane().contains(x, y) && !inEditor(x, y);
+    return !settingsOpen_ && !pdfOpen_ && !langPickerOpen_ && !encPickerOpen_ && !helpOpen_ && previewOpen_ && pane().contains(x, y) && !inEditor(x, y);
 }
 
 SDL_FRect App::findRect() const {
@@ -305,7 +315,7 @@ SDL_FRect App::findRect() const {
 }
 
 bool App::inEditor(float x, float y) const {
-    if (settingsOpen_ || pdfOpen_ || langPickerOpen_ || helpOpen_) return false;   // the settings box / PDF screen / language list cover it
+    if (settingsOpen_ || pdfOpen_ || langPickerOpen_ || encPickerOpen_ || helpOpen_) return false;   // the settings box / PDF screen / language list cover it
     if (findOpen_) {
         const SDL_FRect f = findRect();
         if (x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h) return false;
@@ -468,7 +478,7 @@ void App::syncPreview() {
 
 // ---- files --------------------------------------------------------------------
 
-bool App::openFile(const std::string& path) {
+bool App::openFile(const std::string& path, std::optional<typeset::text::TextEncoding> force) {
     std::error_code fsErr;
     if (!std::filesystem::is_regular_file(std::filesystem::u8path(path), fsErr)) {   // a folder, a device, missing
         setStatus(tr("ファイルではありません: ", "not a file: ") + path);
@@ -481,9 +491,10 @@ bool App::openFile(const std::string& path) {
     }
     std::ostringstream ss;
     ss << in.rdbuf();
-    std::string text = ss.str();
-    bom_ = text.size() >= 3 && (unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF;
-    if (bom_) text.erase(0, 3);
+    // UTF-8 (with or without a BOM), UTF-16 with a BOM, otherwise Shift_JIS; saving writes the same encoding back
+    typeset::text::DecodedText dec = typeset::text::decodeText(ss.str(), force);
+    std::string text = std::move(dec.utf8);
+    encoding_ = dec.encoding;
     // .txt is prose, .md Markdown; everything else is treated as code for now
     std::string ext = std::filesystem::u8path(path).extension().u8string();
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return (char)std::tolower(c); });
@@ -498,13 +509,38 @@ bool App::openFile(const std::string& path) {
     hits_.clear();
     if (findOpen_) runSearch();
     updateTitle();
-    setStatus(tr("開きました: ", "opened ") + fileName(path));
+    std::string note;
+    if (encoding_ != typeset::text::TextEncoding::Utf8) note = std::string(" (") + typeset::text::encodingName(encoding_) + ")";
+    if (dec.invalid > 0)
+        note += tr("（読めない文字 ", " (") + std::to_string(dec.invalid) + tr(" 個を � にしました）", " unreadable characters shown as �)");
+    setStatus(tr("開きました: ", "opened ") + fileName(path) + note);
     return true;
 }
 
 bool App::saveFile(const std::string& path) {
-    std::string bytes = bom_ ? std::string("\xEF\xBB\xBF") : std::string();
-    bytes += view_->editor().text();
+    size_t unmappable = 0;
+    std::string bytes = typeset::text::encodeText(view_->editor().text(), encoding_, &unmappable);
+    if (unmappable > 0) {   // Shift_JIS has no such character: never write '?' silently
+        const std::string what = std::string(typeset::text::encodingName(encoding_)) +
+                                 tr(" で表せない文字が ", " cannot hold ") + std::to_string(unmappable) +
+                                 tr(" 個あります。", " characters of this document.");
+        bool toUtf8 = false;
+        if (opt_.selftestDir.empty()) {
+            const SDL_MessageBoxButtonData buttons[] = {
+                {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, tr("キャンセル", "Cancel")},
+                {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, tr("UTF-8 で保存", "Save as UTF-8")},
+            };
+            const SDL_MessageBoxData data{SDL_MESSAGEBOX_WARNING, win_, "kakupad", what.c_str(), 2, buttons, nullptr};
+            int which = 0;
+            toUtf8 = SDL_ShowMessageBox(&data, &which) && which == 1;
+        }
+        if (!toUtf8) {
+            setStatus(tr("保存しませんでした: ", "not saved: ") + what);
+            return false;
+        }
+        encoding_ = typeset::text::TextEncoding::Utf8;
+        bytes = view_->editor().text();
+    }
     std::string why;
     if (!writeFileAtomic(path, bytes, &why)) {   // the old file stays as it was
         setStatus(tr("保存できません（", "cannot save (") + why + "): " + path);
@@ -516,6 +552,64 @@ bool App::saveFile(const std::string& path) {
     updateTitle();
     setStatus(tr("保存しました: ", "saved ") + fileName(path));
     return true;
+}
+
+namespace {
+
+/// The keys the UI uses for the encodings.
+const std::pair<const char*, typeset::text::TextEncoding> kEncodings[] = {
+    {"utf-8", typeset::text::TextEncoding::Utf8},       {"utf-8-bom", typeset::text::TextEncoding::Utf8Bom},
+    {"utf-16le", typeset::text::TextEncoding::Utf16LE}, {"utf-16be", typeset::text::TextEncoding::Utf16BE},
+    {"shift_jis", typeset::text::TextEncoding::ShiftJis},
+};
+
+std::optional<typeset::text::TextEncoding> encodingOfKey(const std::string& key) {
+    for (const auto& [k, e] : kEncodings)
+        if (key == k) return e;
+    return std::nullopt;
+}
+
+}  // namespace
+
+std::string App::encodingKey(typeset::text::TextEncoding e) {
+    for (const auto& [k, v] : kEncodings)
+        if (v == e) return k;
+    return "utf-8";
+}
+
+// Read the file again from the disk in another encoding (the detection guessed wrong). Unsaved edits are lost,
+// so they are confirmed first.
+void App::reopenInEncoding(const std::string& key) {
+    encPickerOpen_ = false;
+    needFrame_ = true;
+    if (path_.empty()) {
+        setStatus(tr("ファイルから開いた文書だけ開き直せます", "only a document opened from a file can be reopened"));
+        return;
+    }
+    if (!confirmDiscard()) return;
+    const auto force = key == "auto" ? std::nullopt : encodingOfKey(key);
+    const std::string path = path_;
+    if (openFile(path, force))
+        setStatus(tr("開き直しました: ", "reopened ") + fileName(path) + " (" + typeset::text::encodingName(encoding_) + ")");
+}
+
+// Save in another encoding: from now on the document is written in it. A document with a file is saved at once.
+void App::saveInEncoding(const std::string& key) {
+    encPickerOpen_ = false;
+    needFrame_ = true;
+    const auto e = encodingOfKey(key);
+    if (!e) return;
+    const typeset::text::TextEncoding before = encoding_;
+    encoding_ = *e;
+    if (path_.empty()) {
+        setStatus(std::string(tr("保存するときの文字コード: ", "will be saved as ")) + typeset::text::encodingName(encoding_));
+        return;
+    }
+    if (!saveFile(path_)) {
+        if (encoding_ == *e) encoding_ = before;   // not saved: the file is still in the old one
+        return;
+    }
+    setStatus(tr("保存しました: ", "saved ") + fileName(path_) + " (" + typeset::text::encodingName(encoding_) + ")");
 }
 
 void App::openDialog() {
@@ -707,7 +801,7 @@ json App::uiState() const {
         {"carets", ed.selections().size()},
         {"selected", selected},
         {"newline", nl},
-        {"encoding", bom_ ? "UTF-8 BOM" : "UTF-8"},
+        {"encoding", typeset::text::encodingName(encoding_)},
         {"status", status_},
         {"find", find},
         {"editorWidth", editorWidth()},
@@ -721,6 +815,9 @@ json App::uiState() const {
             return findCodeLanguage(k) ? std::string(findCodeLanguage(k)->label) : std::string();
         }()},
         {"langPickerOpen", langPickerOpen_},
+        {"encPickerOpen", encPickerOpen_},
+        {"encodingKey", encodingKey(encoding_)},
+        {"canReopen", !path_.empty()},
         {"languages", [] {
             json a = json::array();
             for (const auto& l : codeLanguages()) a.push_back({{"key", l.key}, {"label", l.label}});
@@ -850,6 +947,7 @@ void App::openHelp(bool open) {
         if (settingsOpen_) openSettings(false);
         if (pdfOpen_) openPdf(false);
         langPickerOpen_ = false;
+        encPickerOpen_ = false;
         focus_ = Focus::Editor;
         preedit_.clear();
         // the manual in the UI language; read again when that changes
@@ -890,9 +988,17 @@ void App::handleCommand(const json& cmd) {
     else if (type == "pdf") openPdf(cmd.value("open", !pdfOpen_));
     else if (type == "langPicker") {
         langPickerOpen_ = cmd.value("open", !langPickerOpen_);
+        if (langPickerOpen_) encPickerOpen_ = false;
         needFrame_ = true;
     }
     else if (type == "language") chooseLanguage(cmd.value("value", std::string("auto")));
+    else if (type == "encPicker") {
+        encPickerOpen_ = cmd.value("open", !encPickerOpen_);
+        if (encPickerOpen_) langPickerOpen_ = false;
+        needFrame_ = true;
+    }
+    else if (type == "reopenEncoding") reopenInEncoding(cmd.value("value", std::string("auto")));
+    else if (type == "saveEncoding") saveInEncoding(cmd.value("value", std::string("utf-8")));
     else if (type == "pdfSave") pdfDialog();
     else if (type == "pdfFit") {
         pageView_->setFitWhole(cmd.value("fit", std::string("page")) == "page");
@@ -957,9 +1063,10 @@ void App::handleKey(const SDL_KeyboardEvent& k) {
         needFrame_ = true;
         return;
     }
-    if (langPickerOpen_) {   // the language list too
+    if (langPickerOpen_ || encPickerOpen_) {   // the language and encoding lists too
         if (k.key == SDLK_ESCAPE) {
             langPickerOpen_ = false;
+            encPickerOpen_ = false;
             needFrame_ = true;
         }
         return;
@@ -1064,7 +1171,7 @@ void App::handleEvent(const SDL_Event& raw) {
             if (e.drop.data && confirmDiscard()) openFile(e.drop.data);
             break;
         case SDL_EVENT_TEXT_INPUT:
-            if (settingsOpen_ || pdfOpen_ || langPickerOpen_ || helpOpen_) break;
+            if (settingsOpen_ || pdfOpen_ || langPickerOpen_ || encPickerOpen_ || helpOpen_) break;
             if (focus_ == Focus::Editor) view_->onTextInput(e.text.text);
             else {
                 preedit_.clear();
