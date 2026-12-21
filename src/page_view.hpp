@@ -50,8 +50,8 @@ struct PageSetup {
 
 class PageView final : public PreviewPane {
 public:
-    /// fonts: the app's font set (prose is set with it); fontDir: the bundled fonts (for the Markdown converter).
-    PageView(SDL_Renderer* renderer, ec::Editor& editor, typeset::font::FontSet& fonts, std::string fontDir);
+    /// fonts: the app's font set (prose is set with it). The Markdown converter takes the bundled fonts from fontFile().
+    PageView(SDL_Renderer* renderer, ec::Editor& editor, typeset::font::FontSet& fonts);
     ~PageView() override;
     PageView(const PageView&) = delete;
     PageView& operator=(const PageView&) = delete;
@@ -131,7 +131,6 @@ private:
     SDL_Renderer* ren_;
     ec::Editor& ed_;
     typeset::font::FontSet& fonts_;
-    std::string fontDir_;
     const ects::Mode* mode_ = nullptr;
     bool markdown_ = false;
     PageSetup setup_;

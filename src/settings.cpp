@@ -3,10 +3,13 @@
 #include <limits>
 
 #include "file_io.hpp"
+#include "paths.hpp"
+#include "typeset/font/font_files.hpp"
 
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -147,11 +150,20 @@ bool Settings::save(const std::string& path) const {
 namespace kakupad {
 namespace {
 std::string g_dataDir, g_mathResDir;
+std::vector<std::string> g_fontDirs;
 }
 const std::string& dataDir() { return g_dataDir; }
 const std::string& mathResDir() { return g_mathResDir; }
 void setPaths(std::string data, std::string mathRes) {
     g_dataDir = std::move(data);
     g_mathResDir = std::move(mathRes);
+    std::string configError;
+    g_fontDirs = typeset::font::appFontDirs("JTYPESET_FONT_PATH", &configError);
+    if (!configError.empty()) std::fprintf(stderr, "warning: cannot read the font settings: %s\n", configError.c_str());
+    g_fontDirs.push_back(g_dataDir);
+}
+std::string fontFile(const std::string& name) {
+    const std::string found = typeset::font::findFontFile(name, g_fontDirs);
+    return found.empty() ? g_dataDir + "/" + name : found;
 }
 }  // namespace kakupad

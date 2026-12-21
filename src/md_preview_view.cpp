@@ -42,8 +42,7 @@ md::Value fontEntry(const std::string& path, const std::string& key, const char*
 
 }  // namespace
 
-MdPreviewView::MdPreviewView(SDL_Renderer* renderer, ec::Editor& editor, std::string fontDir)
-    : ren_(renderer), ed_(editor), fontDir_(std::move(fontDir)) {}
+MdPreviewView::MdPreviewView(SDL_Renderer* renderer, ec::Editor& editor) : ren_(renderer), ed_(editor) {}
 
 MdPreviewView::~MdPreviewView() { dropTextures(); }
 
@@ -102,11 +101,11 @@ void MdPreviewView::build() {
     // fonts: the bundled ones (the converter's own defaults look in its working folder and the OS)
     md::Value overrides = md::Value::makeMap();
     md::Value fonts = md::Value::makeList();
-    fonts.list.push_back(fontEntry(fontDir_ + "/NotoSerifJP-Regular.otf", "serif"));
-    fonts.list.push_back(fontEntry(fontDir_ + "/NotoSansJP-Regular.otf", "sans"));
-    fonts.list.push_back(fontEntry(fontDir_ + "/NotoSerifJP-Bold.otf", "serif-bold", "serif", 700));
-    fonts.list.push_back(fontEntry(fontDir_ + "/NotoSansJP-Bold.otf", "sans-bold", "sans", 700));   // headings: the same on every OS
-    fonts.list.push_back(fontEntry(fontDir_ + "/NotoColorEmoji.ttf", "emoji"));
+    fonts.list.push_back(fontEntry(fontFile("NotoSerifJP-Regular.otf"), "serif"));
+    fonts.list.push_back(fontEntry(fontFile("NotoSansJP-Regular.otf"), "sans"));
+    fonts.list.push_back(fontEntry(fontFile("NotoSerifJP-Bold.otf"), "serif-bold", "serif", 700));
+    fonts.list.push_back(fontEntry(fontFile("NotoSansJP-Bold.otf"), "sans-bold", "sans", 700));   // headings: the same on every OS
+    fonts.list.push_back(fontEntry(fontFile("NotoColorEmoji.ttf"), "emoji"));
     overrides.set("fonts", fonts);
     if (!mathResDir().empty()) {   // a package keeps MicroTeX's resources in data/microtex_res
         md::Value math = md::Value::makeMap();
