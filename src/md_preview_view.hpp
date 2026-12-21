@@ -36,8 +36,8 @@ namespace md = typeset::md;
 
 class MdPreviewView final : public PreviewPane {
 public:
-    /// fontDir: the bundled fonts (serif-ja for the body, sans-ja for headings and code).
-    MdPreviewView(SDL_Renderer* renderer, ec::Editor& editor, std::string fontDir);
+    /// The bundled fonts come from fontFile() (serif-ja for the body, sans-ja for headings and code).
+    MdPreviewView(SDL_Renderer* renderer, ec::Editor& editor);
     ~MdPreviewView() override;
     MdPreviewView(const MdPreviewView&) = delete;
     MdPreviewView& operator=(const MdPreviewView&) = delete;
@@ -99,7 +99,6 @@ private:
 
     SDL_Renderer* ren_;
     ec::Editor& ed_;
-    std::string fontDir_;
     std::string baseDir_ = ".";
     float fontSize_ = 16.0f;
     bool active_ = false;

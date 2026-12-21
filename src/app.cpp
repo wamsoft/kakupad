@@ -146,20 +146,20 @@ void App::init() {
     SDL_SetRenderVSync(ren_, 1);
     }
 
-    const std::string fontDir = dataDir();   // the bundled fonts (data/); the OS fonts below only fill what they lack
-    fonts_.loadFile(fontDir + "/NotoSans-Regular.ttf", "sans");
-    fonts_.loadFile(fontDir + "/NotoSansJP-Regular.otf", "sans-ja");
-    fonts_.loadFile(fontDir + "/NotoSerifJP-Regular.otf", "serif-ja");
-    fonts_.loadFile(fontDir + "/NotoSerif-Regular.ttf", "serif");
-    fonts_.loadFile(fontDir + "/NotoSansArabic-Regular.ttf", "arabic");
-    fonts_.loadFile(fontDir + "/NotoSansHebrew-Regular.ttf", "hebrew");
-    fonts_.loadFile(fontDir + "/NotoColorEmoji.ttf", "emoji");
+    // the bundled fonts (data/, or where kakupad.json points: fontFile); the OS fonts below only fill what they lack
+    fonts_.loadFile(fontFile("NotoSans-Regular.ttf"), "sans");
+    fonts_.loadFile(fontFile("NotoSansJP-Regular.otf"), "sans-ja");
+    fonts_.loadFile(fontFile("NotoSerifJP-Regular.otf"), "serif-ja");
+    fonts_.loadFile(fontFile("NotoSerif-Regular.ttf"), "serif");
+    fonts_.loadFile(fontFile("NotoSansArabic-Regular.ttf"), "arabic");
+    fonts_.loadFile(fontFile("NotoSansHebrew-Regular.ttf"), "hebrew");
+    fonts_.loadFile(fontFile("NotoColorEmoji.ttf"), "emoji");
     // bold (［＃太字］, headings) under the same names; opened the first time a bold run needs it
     static const std::pair<const char*, const char*> kBold[] = {{"NotoSerifJP-Bold.otf", "serif-ja"}, {"NotoSansJP-Bold.otf", "sans-ja"}};
     for (const auto& [file, family] : kBold) {
         typeset::font::FontDeclaration bold;
         bold.key = std::string(family) + "-bold";
-        bold.path = fontDir + "/" + file;
+        bold.path = fontFile(file);
         bold.family = {family};
         bold.weight = 700;
         fonts_.declare(bold);
@@ -167,17 +167,17 @@ void App::init() {
     declareSystemFallbacks(fonts_);
     view_ = std::make_unique<EditorView>(ren_, fonts_);
     preview_ = std::make_unique<PreviewView>(ren_, fonts_, view_->editor());
-    mdPreview_ = std::make_unique<MdPreviewView>(ren_, view_->editor(), fontDir);
-    pageView_ = std::make_unique<PageView>(ren_, view_->editor(), fonts_, fontDir);
+    mdPreview_ = std::make_unique<MdPreviewView>(ren_, view_->editor());
+    pageView_ = std::make_unique<PageView>(ren_, view_->editor(), fonts_);
     helpEditor_ = std::make_unique<ec::Editor>();
-    helpView_ = std::make_unique<MdPreviewView>(ren_, *helpEditor_, fontDir);
+    helpView_ = std::make_unique<MdPreviewView>(ren_, *helpEditor_);
     helpView_->setShowCaret(false);
     codeMode_ = ects::makeCodeMode();
     proseMode_ = ects::makeProseMode();
     markdownMode_ = ects::makeMarkdownMode();
     setMode(codeMode_.get());
     ui_ = std::make_unique<UiLayer>(ren_, dataDir() + "/kakupad.pkb",
-                                    std::vector<std::string>{fontDir + "/NotoSansJP-Regular.otf", fontDir + "/NotoSans-Regular.ttf"});
+                                    std::vector<std::string>{fontFile("NotoSansJP-Regular.otf"), fontFile("NotoSans-Regular.ttf")});
     view_->editor().addChangeListener([this](const std::vector<ec::TextChange>&) {
         updateTitle();
         if (findOpen_) runSearch();

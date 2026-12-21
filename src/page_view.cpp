@@ -65,8 +65,8 @@ page::RunningText runningText(const std::string& text, std::vector<std::string> 
 
 }  // namespace
 
-PageView::PageView(SDL_Renderer* renderer, ec::Editor& editor, font::FontSet& fonts, std::string fontDir)
-    : ren_(renderer), ed_(editor), fonts_(fonts), fontDir_(std::move(fontDir)) {
+PageView::PageView(SDL_Renderer* renderer, ec::Editor& editor, font::FontSet& fonts)
+    : ren_(renderer), ed_(editor), fonts_(fonts) {
     prose_.family = {"serif-ja", "serif", "emoji", "os-serif-ja", "os-symbol"};
 }
 
@@ -237,11 +237,11 @@ void PageView::buildMarkdown(std::vector<page::Page>& out) {
         }
         md::Value overrides = md::Value::makeMap();
         md::Value fonts = md::Value::makeList();
-        fonts.list.push_back(fontEntry(fontDir_ + "/NotoSerifJP-Regular.otf", "serif"));
-        fonts.list.push_back(fontEntry(fontDir_ + "/NotoSansJP-Regular.otf", "sans"));
-        fonts.list.push_back(fontEntry(fontDir_ + "/NotoSerifJP-Bold.otf", "serif-bold", "serif", 700));
-        fonts.list.push_back(fontEntry(fontDir_ + "/NotoSansJP-Bold.otf", "sans-bold", "sans", 700));
-        fonts.list.push_back(fontEntry(fontDir_ + "/NotoColorEmoji.ttf", "emoji"));
+        fonts.list.push_back(fontEntry(fontFile("NotoSerifJP-Regular.otf"), "serif"));
+        fonts.list.push_back(fontEntry(fontFile("NotoSansJP-Regular.otf"), "sans"));
+        fonts.list.push_back(fontEntry(fontFile("NotoSerifJP-Bold.otf"), "serif-bold", "serif", 700));
+        fonts.list.push_back(fontEntry(fontFile("NotoSansJP-Bold.otf"), "sans-bold", "sans", 700));
+        fonts.list.push_back(fontEntry(fontFile("NotoColorEmoji.ttf"), "emoji"));
         overrides.set("fonts", fonts);
         if (!mathResDir().empty()) {
             md::Value math = md::Value::makeMap();
