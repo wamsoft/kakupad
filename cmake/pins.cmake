@@ -6,8 +6,8 @@
 #
 # 上げるときは make pin（tools/pin_deps.py）で書き換えてコミットする。手で書き換えない。
 #   名前                  リポジトリ                   枝                     コミット
-set(KAKUPAD_PIN_TYPESET   "646edd847af43cafb4b748be18147e9317730c13")   # wamsoft/jtypeset  main
+set(KAKUPAD_PIN_TYPESET   "abbfafc65e55510c0d843c7f0cd118b8bbc73a56")   # wamsoft/jtypeset  main
 set(KAKUPAD_PIN_GLYPHWARE "21dc2afc96cc399959b3e3bf525729a40aa92e6e")   # wamsoft/glyphware master
-set(KAKUPAD_PIN_KZPOCKET  "1cc4f979ce5fb8ccc6b2e5f5d7f3f7c9a6490379")   # wamsoft/kzpocket  main
+set(KAKUPAD_PIN_KZPOCKET  "f3315e262e052b31e0b1b7acef8954b067506f52")   # wamsoft/kzpocket  main
 set(KAKUPAD_PIN_POCKETJS  "2b0c29d6f3481d48b8a2f010b870041d00f2b54c")   # wamsoft/pocketjs  krkrz-text-provider
 set(KAKUPAD_PIN_EDITORCORE "71218c160cdb872eb16c0997feda4b159b714311")  # wamsoft/editorcore main
