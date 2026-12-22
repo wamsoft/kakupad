@@ -125,6 +125,7 @@ void App::init() {
                     : !opt_.selftestDir.empty() ? opt_.selftestDir + "/settings.json"
                     : snapshot                  ? std::string()
                                                 : Settings::defaultPath();
+    if (opt_.selftestDir.empty()) settings_ = defaults_ = opt_.defaults;
     if ((opt_.selftestDir.empty() && !snapshot) || !opt_.settingsPath.empty()) settings_.load(settingsPath_);
     if (!opt_.dpiScaleGiven) opt_.dpiScale = settings_.dpiScale;
     // the window is created in window coordinates: scale the logical size by the
@@ -928,13 +929,13 @@ void App::changeSetting(const std::string& key, const json& value) {
     else if (key == "pageFolio") flip(s.pageFolio);
     else if (key == "uiLanguage") { if (value.is_string()) s.uiLanguage = value.get<std::string>(); }
     else if (key == "reset") {
-        s = Settings{};
+        s = defaults_;
         wrapChoice_ = -1;
     }
     else return;
     s.normalize();
     applySettings();
-    if (!s.save(settingsPath_)) setStatus(tr("設定を書き込めません: ", "cannot write settings: ") + settingsPath_);
+    if (!s.save(settingsPath_, defaults_)) setStatus(tr("設定を書き込めません: ", "cannot write settings: ") + settingsPath_);
 }
 
 SDL_FRect App::helpRect() const {

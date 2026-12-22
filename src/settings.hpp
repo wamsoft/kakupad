@@ -1,10 +1,13 @@
 // kakupad user settings: kept in a JSON file (by default settings.json in the SDL pref
-// folder, %APPDATA%\kakupad on Windows), read at start and written on every change.
+// folder, %APPDATA%\kakupad on Windows), read at start and written on every change. Only what
+// differs from the defaults is written; the defaults are the values below, overlaid with
+// "defaults" in kakupad.json next to the executable.
 #pragma once
 
 #include <nlohmann/json.hpp>
 
 #include <string>
+#include <vector>
 
 namespace kakupad {
 
@@ -46,15 +49,21 @@ struct Settings {
     nlohmann::json toJson() const;
     /// Values missing from j keep their current value; values of the wrong type are ignored.
     void fromJson(const nlohmann::json& j);
+    /// Only the values that differ from base.
+    nlohmann::json changesFrom(const Settings& base) const;
+
+    /// The built-in defaults overlaid with "defaults" in config (kakupad.json; it may be missing).
+    /// Unknown keys and unusable values are skipped and reported in warnings.
+    static Settings defaults(const std::string& config, std::vector<std::string>& warnings);
 
     /// The default file: settings.json in the SDL pref folder (empty if there is none).
     static std::string defaultPath();
     /// "ja" or "en": uiLanguage, or for "auto" the OS's preferred language (Japanese -> ja, anything else -> en).
     std::string resolvedLanguage() const;
-    /// Read path; false (settings unchanged) if it does not exist or does not parse.
+    /// Read path over the current values; false (settings unchanged) if it does not exist or does not parse.
     bool load(const std::string& path);
-    /// Write path (creating its folder); false on failure.
-    bool save(const std::string& path) const;
+    /// Write what differs from base to path (creating its folder); false on failure.
+    bool save(const std::string& path, const Settings& base) const;
 };
 
 }  // namespace kakupad

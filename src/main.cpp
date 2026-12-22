@@ -22,6 +22,7 @@
 
 #include "app.hpp"
 #include "paths.hpp"
+#include "typeset/font/font_files.hpp"
 
 #ifndef KAKUPAD_VERSION
 #define KAKUPAD_VERSION "unknown"
@@ -79,7 +80,13 @@ int main(int argc, char** argv) {
         const fs::path root = findRoot();
         std::error_code ec;
         const fs::path res = root / "data" / "microtex_res";
-        kakupad::setPaths(pathString(root / "data"), fs::is_directory(res, ec) ? pathString(res) : std::string());
+        const bool configOk = kakupad::setPaths(pathString(root / "data"), fs::is_directory(res, ec) ? pathString(res) : std::string());
+        if (configOk) {   // the settings' defaults from the same kakupad.json (if it cannot be read, setPaths has said so)
+            const std::string config = typeset::font::appConfigPath();
+            std::vector<std::string> warnings;
+            opt.defaults = kakupad::Settings::defaults(config, warnings);
+            for (const std::string& w : warnings) std::fprintf(stderr, "warning: %s: %s\n", config.c_str(), w.c_str());
+        }
         // the portable package (a zip unpacked anywhere) has portable.txt: keep the settings in its settings/ folder
         if (opt.settingsPath.empty() && fs::exists(root / "portable.txt", ec)) {
             fs::create_directories(root / "settings", ec);

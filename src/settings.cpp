@@ -72,7 +72,99 @@ void take(const nlohmann::json& j, const char* key, T& v) {
         if (it->is_number() && std::isfinite(it->get<double>())) v = it->get<T>();
     }
 }
+
+// Blanks // and /* */ comments and trailing commas (line and column stay the same)
+std::string stripJsonComments(std::string s) {
+    size_t comma = std::string::npos;   // the last significant character, if it is a comma
+    for (size_t i = 0; i < s.size();) {
+        const char c = s[i];
+        if (c == '"') {
+            comma = std::string::npos;
+            for (++i; i < s.size() && s[i] != '"'; ++i) {
+                if (s[i] == '\\') ++i;
+            }
+            ++i;
+        } else if (c == '/' && i + 1 < s.size() && s[i + 1] == '/') {
+            while (i < s.size() && s[i] != '\n') s[i++] = ' ';
+        } else if (c == '/' && i + 1 < s.size() && s[i + 1] == '*') {
+            const size_t e = s.find("*/", i + 2);
+            if (e == std::string::npos) return s;   // unterminated: left alone, so parsing fails
+            for (; i < e + 2; ++i) {
+                if (s[i] != '\n') s[i] = ' ';
+            }
+        } else {
+            if (c == ',') {
+                comma = i;
+            } else if ((c == ']' || c == '}') && comma != std::string::npos) {
+                s[comma] = ' ';
+                comma = std::string::npos;
+            } else if (!std::isspace(static_cast<unsigned char>(c))) {
+                comma = std::string::npos;
+            }
+            ++i;
+        }
+    }
+    return s;
+}
+
+// Files from before settingsVersion hold every value. A value the user never touched cannot be told
+// from a chosen one there, so what equals the built-in default counts as untouched.
+nlohmann::json changedOnly(const nlohmann::json& old) {
+    Settings s;
+    s.fromJson(old);
+    return s.changesFrom(Settings{});
+}
 }  // namespace
+
+nlohmann::json Settings::changesFrom(const Settings& base) const {
+    const nlohmann::json mine = toJson(), b = base.toJson();
+    nlohmann::json out = nlohmann::json::object();
+    for (const auto& [key, v] : mine.items()) {
+        if (v != b[key]) out[key] = v;
+    }
+    return out;
+}
+
+Settings Settings::defaults(const std::string& config, std::vector<std::string>& warnings) {
+    Settings st;
+    const auto path = std::filesystem::u8path(config);
+    std::error_code ec;
+    if (config.empty() || !std::filesystem::exists(path, ec)) return st;
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        warnings.push_back("cannot open");
+        return st;
+    }
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    const nlohmann::json j = nlohmann::json::parse(stripJsonComments(ss.str()), nullptr, false);   // skips a BOM
+    if (j.is_discarded()) {
+        warnings.push_back("not valid JSON");
+        return st;
+    }
+    const auto it = j.find("defaults");
+    if (it == j.end()) return st;
+    if (!it->is_object()) {
+        warnings.push_back("\"defaults\" must be an object");
+        return st;
+    }
+    const nlohmann::json known = st.toJson();
+    for (const auto& [key, v] : it->items()) {
+        if (!known.contains(key)) {
+            warnings.push_back("\"defaults\": no such setting: \"" + key + "\"");
+            continue;
+        }
+        // try each one alone: unless it comes out as written (type, range, known value), it is not used
+        Settings next = st;
+        next.fromJson(nlohmann::json{{key, v}});
+        const nlohmann::json got = next.toJson()[key];
+        const bool same = got.is_number() && v.is_number() ? std::abs(got.get<double>() - v.get<double>()) < 1e-4 : got == v;
+        if (same) st = next;
+        else warnings.push_back("\"defaults\": unusable value for \"" + key + "\": " +
+                                v.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+    }
+    return st;
+}
 
 void Settings::fromJson(const nlohmann::json& j) {
     if (!j.is_object()) return;
@@ -133,16 +225,18 @@ bool Settings::load(const std::string& path) {
     ss << in.rdbuf();
     const nlohmann::json j = nlohmann::json::parse(ss.str(), nullptr, false);
     if (j.is_discarded()) return false;
-    fromJson(j);
+    fromJson(j.is_object() && j.contains("settingsVersion") ? j : changedOnly(j));
     return true;
 }
 
-bool Settings::save(const std::string& path) const {
+bool Settings::save(const std::string& path, const Settings& base) const {
     if (path.empty()) return false;
     const auto p = std::filesystem::u8path(path);
     std::error_code ec;
     if (p.has_parent_path()) std::filesystem::create_directories(p.parent_path(), ec);
-    return writeFileAtomic(path, toJson().dump(2) + "\n");
+    nlohmann::json j = changesFrom(base);
+    j["settingsVersion"] = 2;
+    return writeFileAtomic(path, j.dump(2) + "\n");
 }
 
 }  // namespace kakupad
@@ -154,13 +248,14 @@ std::vector<std::string> g_fontDirs;
 }
 const std::string& dataDir() { return g_dataDir; }
 const std::string& mathResDir() { return g_mathResDir; }
-void setPaths(std::string data, std::string mathRes) {
+bool setPaths(std::string data, std::string mathRes) {
     g_dataDir = std::move(data);
     g_mathResDir = std::move(mathRes);
     std::string configError;
     g_fontDirs = typeset::font::appFontDirs("JTYPESET_FONT_PATH", &configError);
     if (!configError.empty()) std::fprintf(stderr, "warning: cannot read the font settings: %s\n", configError.c_str());
     g_fontDirs.push_back(g_dataDir);
+    return configError.empty();
 }
 std::string fontFile(const std::string& name) {
     const std::string found = typeset::font::findFontFile(name, g_fontDirs);

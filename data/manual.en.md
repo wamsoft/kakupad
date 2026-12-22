@@ -178,6 +178,8 @@ Open them with Settings in the top bar or Ctrl+,. Changes apply at once and are 
 
 The page settings (paper and so on) are changed on the left of the PDF screen, not in the settings.
 
+Whoever distributed kakupad may have set the defaults (`"defaults"` in `kakupad.json`). Settings you change yourself always win.
+
 ## Command line
 
 | Option | Meaning |

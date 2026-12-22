@@ -38,6 +38,7 @@ struct Options {
     bool dpiScale = true;
     bool dpiScaleGiven = false;       // --no-dpi-scale was given: it wins over the settings
     float forceScale = 0.0f;          // > 0: use this scale instead of the OS one (testing)
+    Settings defaults;                // the settings' defaults (Settings::defaults; the self test uses the built-in ones)
     std::string settingsPath;         // --settings PATH (default: Settings::defaultPath(); the self test uses its folder)
 };
 
@@ -173,6 +174,7 @@ private:
 
     Settings settings_;
     std::string settingsPath_;
+    Settings defaults_;
     bool settingsOpen_ = false;
     std::string lang_ = "ja";   // the UI language in use ("ja" / "en")
     const char* tr(const char* ja, const char* en) const { return lang_ == "en" ? en : ja; }
