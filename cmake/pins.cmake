@@ -8,6 +8,6 @@
 #   名前                  リポジトリ                   枝                     コミット
 set(KAKUPAD_PIN_TYPESET   "0928cf49abfcd0c6f8206a93f09abe7a5d0471b7")   # wamsoft/jtypeset  main
 set(KAKUPAD_PIN_GLYPHWARE "21dc2afc96cc399959b3e3bf525729a40aa92e6e")   # wamsoft/glyphware master
-set(KAKUPAD_PIN_KZPOCKET  "069b01cf60c6f2469aaab0fc293b50b5a574221c")   # wamsoft/kzpocket  main
+set(KAKUPAD_PIN_KZPOCKET  "83a1b50d4be377ea75b92a4c95b6a900b7369650")   # wamsoft/kzpocket  main
 set(KAKUPAD_PIN_POCKETJS  "2b0c29d6f3481d48b8a2f010b870041d00f2b54c")   # wamsoft/pocketjs  krkrz-text-provider
 set(KAKUPAD_PIN_EDITORCORE "71218c160cdb872eb16c0997feda4b159b714311")  # wamsoft/editorcore main

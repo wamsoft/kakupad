@@ -4,7 +4,7 @@
 // with one Command per action. Text fields are edited by the app (it receives the
 // SDL text / IME events) and come back in the state.
 // Classes must be string literals: the UI compiler collects them from literals.
-import { createSignal, createEffect, Show, For } from "solid-js";
+import { createSignal, createEffect, Show, For, Index } from "solid-js";
 import { mount } from "@pocketjs/framework/solid";
 import { Text, View } from "@pocketjs/framework/solid/components";
 import { connectOverlay } from "@pocketjs/framework/overlay-host";
@@ -427,13 +427,15 @@ function LanguagePicker(props: { s: () => State; send: (c: Command) => void }) {
     for (let i = 0; i < all.length; i += LANG_COLS) out.push(all.slice(i, i + LANG_COLS));
     return out;
   };
-  const item = (key: string, label: string, wide?: boolean) => (
-    <View class={(key === s().langChoice
+  // Lists made from the app's state use Index, and the labels are functions: the state arrives as new objects
+  // every time, so with For (or a label read outside) the buttons would be rebuilt, losing a press in progress.
+  const item = (key: () => string, label: () => string, wide?: boolean) => (
+    <View class={(key() === s().langChoice
             ? "h-[28] px-2 rounded-md items-center justify-center bg-sky-600 focus:bg-sky-500"
             : "h-[28] px-2 rounded-md items-center justify-center bg-slate-100 focus:bg-slate-200 active:bg-sky-200")}
           style={{ width: wide ? (LANG_W - 32 - 6) / 2 : (LANG_W - 32 - 6 * (LANG_COLS - 1)) / LANG_COLS }}
-          focusable onPress={() => pick(key)}>
-      <Text class={key === s().langChoice ? "text-sm text-white" : "text-sm text-slate-800"}>{label}</Text>
+          focusable onPress={() => pick(key())}>
+      <Text class={key() === s().langChoice ? "text-sm text-white" : "text-sm text-slate-800"}>{label()}</Text>
     </View>
   );
   const panelH = () => 84 + rows().length * 34;
@@ -446,16 +448,16 @@ function LanguagePicker(props: { s: () => State; send: (c: Command) => void }) {
                      insetT: Math.max(8, s().height - s().bottom - panelH() - 4) }}>
         <Text class="text-sm text-slate-900 font-bold">{tr("色付けの言語", "Language for colouring")}</Text>
         <View class="flex-row gap-[6]">
-          {item("auto", tr("自動", "Auto") + (s().langAuto !== "" ? "（" + s().langAuto + "）" : tr("（なし）", " (none)")), true)}
-          {item("none", tr("色なし", "Plain"), true)}
+          {item(() => "auto", () => tr("自動", "Auto") + (s().langAuto !== "" ? "（" + s().langAuto + "）" : tr("（なし）", " (none)")), true)}
+          {item(() => "none", () => tr("色なし", "Plain"), true)}
         </View>
-        <For each={rows()}>
+        <Index each={rows()}>
           {(row) => (
             <View class="flex-row gap-[6]">
-              <For each={row}>{(l) => item(l.key, l.label)}</For>
+              <Index each={row()}>{(l) => item(() => l().key, () => l().label)}</Index>
             </View>
           )}
-        </For>
+        </Index>
       </View>
     </View>
   );
