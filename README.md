@@ -74,6 +74,38 @@ kakupad --version
 - macOS の .app では `kakupad.app/Contents/MacOS/kakupad.json` です
 - 書式は jtypeset の決まりで、jtypeset を使うほかのツールも同じ書き方で読みます
 
+### 設定の既定を配布側で決める
+
+同じ `kakupad.json` の `"defaults"` に、設定の既定を書けます。配るときに、プレビューを縦書きで始めさせたい場合などに使います。
+
+```jsonc
+{
+  "fonts": ["../fonts"],
+  // 本人が変えていない設定に使う値
+  "defaults": { "previewVertical": true, "pagePaper": "文庫" }
+}
+```
+
+効く順は、起動オプション → 本人が画面で選んだ設定 → `"defaults"` → 組み込みの既定 です。「すべての設定を既定に戻す」は `"defaults"` の値に戻します。
+
+| キー | 値（かっこの中は組み込みの既定） |
+|---|---|
+| `editorFontSize`・`editorLineHeight` | 編集画面の文字の大きさ 8〜48 pt（15）・行の高さ 1.0〜3.0、0.1 刻み（1.5） |
+| `tabWidth`・`insertSpaces`・`autoIndent` | タブ幅 1〜16（4）・Tab キーで空白を入れる（`false`）・自動インデント（`true`） |
+| `lineNumbers`・`highlightLine`・`codeColors` | 行番号（`true`）・カーソルの行の強調（`true`）・コードの色付け（`true`） |
+| `wrapCode`・`wrapProse` | 折り返す: コード（`false`）・文章と Markdown（`true`） |
+| `coalesceTyping`・`wheelLines` | 続けて打った文字をまとめて元に戻す（`true`）・ホイール 1 目盛りの行数 1〜20（3） |
+| `previewFontSize`・`previewVertical` | プレビューの文字の大きさ 8〜48 pt（16）・縦書き（`false`） |
+| `autoEnglish`・`verticalQuotes`・`tcyDigits`・`uprightCapitals` | 英字と縦書きの組み方。（`true`）・（`true`）・0〜4（2）・0〜6（0） |
+| `pagePaper`・`pageVertical`・`pageFontSize` | ページと PDF。`"A4"` `"A5"` `"B5"` `"B6"` `"文庫"` `"新書"`（`"A5"`）・縦書き（`false`）・7〜20 pt、0.5 刻み（10.5） |
+| `pageMargin`・`pageColumns`・`pageHeader`・`pageFolio` | 余白 0 か 5〜40 mm（0 = 判型に合わせる）・段数 1〜3（1）・柱（`true`）・ノンブル（`true`） |
+| `uiLanguage`・`dpiScale` | `"auto"` `"ja"` `"en"`（`"auto"`）・OS の拡大率に合わせる（`true`） |
+
+- 無いキーや使えない値は飛ばして、標準エラーへ警告を出します
+- 本人の設定（`settings.json`）には、既定から変えた項目だけを保存します。既定と同じ値を選んだ項目は、あとで `"defaults"` を変えるとそれに従います
+- 全部の項目を保存していた 0.2.0 までの `settings.json` は、読むときに、組み込みの既定と同じ値を「変えていない」とみなします。
+  `--settings` で渡すファイルも同じです。書いた値を必ず使わせるときは `"settingsVersion": 2` を足します
+
 ## 使っているライブラリ
 
 | ライブラリ | 用途 | ライセンス |
