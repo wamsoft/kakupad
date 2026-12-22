@@ -159,6 +159,7 @@ target_link_libraries(kakupad PRIVATE editorcore::editorcore typeset::typeset ty
     SDL3::SDL3 nlohmann_json::nlohmann_json)
 if(MSVC)
     target_compile_options(kakupad PRIVATE /W3 /permissive-)
+    target_link_options(kakupad PRIVATE /STACK:8388608)   # UI の入れ子が深いと JS がスタックを多く使う。既定の 1 MB を macOS / Linux と同じ 8 MB に
 else()
     target_compile_options(kakupad PRIVATE -Wall -Wextra)
 endif()
