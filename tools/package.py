@@ -28,7 +28,7 @@ Windows の署名は、ビルドとは別のところで付ける（リリース
 data/ には UI（kakupad.pkb）・マニュアル（manual.*.md。F1 で開く）・フォント（download_fonts.py で取ったもの）・MicroTeX の資源
 （microtex_res。数式）を入れる。licenses/ にはフォントの OFL、vcpkg のライブラリの copyright、組み込んだソース
 （editorcore・jtypeset・glyphware・kzpocket と同梱の QuickJS-NG・PocketJS・FetchContent のもの）の LICENSE、PocketJS の実行時
-ライブラリに入る Rust のクレートの使用許諾（tools/rust_licenses.py。cargo が要る）を集め、THIRD-PARTY.txt に一覧を書く。
+ライブラリに入る Rust のクレートの使用許諾（kzpocket の tools/rust_licenses.py。cargo が要る）を集め、THIRD-PARTY.txt に一覧を書く。
 """
 
 import argparse
@@ -122,7 +122,7 @@ def first_license(d):
 
 
 def pocket_sdk_dir(cache, build):
-    for d in (cache.get("KAKUPAD_POCKET_SDK_DIR", ""), os.path.join(build, "pocket-sdk")):
+    for d in (cache.get("KZPOCKET_SDK_RESOLVED", ""), os.path.join(build, "pocket-sdk")):
         if d and os.path.isfile(os.path.join(d, "sdk-manifest.json")):
             return d
     return None
@@ -216,16 +216,17 @@ def copy_licenses(cache, build, dest):
     # PocketJS の実行時ライブラリ（Rust）に入るクレート
     sdk = pocket_sdk_dir(cache, build)
     pocketjs = sources.get("pocketjs")
-    if sdk and pocketjs and shutil.which("cargo"):
+    script = os.path.join(sources.get("kzpocket", ""), "tools", "rust_licenses.py")
+    if sdk and pocketjs and os.path.isfile(script) and shutil.which("cargo"):
         out = os.path.join(dest, "pocketjs-rust-crates.txt")
-        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "rust_licenses.py"), pocketjs,
+        r = subprocess.run([sys.executable, script, pocketjs,
                             os.path.join(sdk, "sdk-manifest.json"), out])
         if r.returncode == 0:
             entries.append(("pocketjs-rust-crates", "pocketjs-rust-crates.txt", "Rust crates in the PocketJS runtime"))
         else:
             warn("Rust のクレートの使用許諾を集められなかった")
     else:
-        warn("Rust のクレートの使用許諾を集められない（PocketJS の SDK・ソース・cargo のどれかが無い）")
+        warn("Rust のクレートの使用許諾を集められない（PocketJS の SDK・ソース・kzpocket の rust_licenses.py・cargo のどれかが無い）")
 
     with open(os.path.join(dest, "THIRD-PARTY.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("kakupad includes the following third-party software and fonts.\n"
