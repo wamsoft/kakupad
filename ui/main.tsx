@@ -274,7 +274,7 @@ function SettingsDialog(props: { s: () => State; send: (c: Command) => void }) {
     <View class="absolute left-0 top-0" style={{ width: s().width, height: s().height }}>
       {/* pressing outside closes it */}
       <View class="absolute left-0 top-0 bg-slate-900" style={{ width: s().width, height: s().height, opacity: 0.35 }}
-            onPress={close} />
+            focusable onPress={close} />
       <View
         class="absolute flex-col rounded-lg bg-white overflow-hidden"
         style={{
@@ -441,8 +441,9 @@ function LanguagePicker(props: { s: () => State; send: (c: Command) => void }) {
   const panelH = () => 84 + rows().length * 34;
   return (
     <View class="absolute left-0 top-0" style={{ width: s().width, height: s().height }}>
-      <View class="absolute left-0 top-0" style={{ width: s().width, height: s().height }}
-            onPress={() => props.send({ type: "langPicker", open: false })} />
+      {/* pressing outside closes it. The box is painted, too faintly to see: an unpainted one lets the press through */}
+      <View class="absolute left-0 top-0 bg-[#00000001]" style={{ width: s().width, height: s().height }}
+            focusable onPress={() => props.send({ type: "langPicker", open: false })} />
       <View class="absolute flex-col rounded-lg bg-white px-4 pt-3 pb-3 gap-[6] border border-slate-300"
             style={{ width: LANG_W, height: panelH(), insetL: Math.max(8, s().width - LANG_W - 8),
                      insetT: Math.max(8, s().height - s().bottom - panelH() - 4) }}>
@@ -487,8 +488,9 @@ function EncodingPicker(props: { s: () => State; send: (c: Command) => void }) {
   const panelH = 150;
   return (
     <View class="absolute left-0 top-0" style={{ width: s().width, height: s().height }}>
-      <View class="absolute left-0 top-0" style={{ width: s().width, height: s().height }}
-            onPress={() => props.send({ type: "encPicker", open: false })} />
+      {/* pressing outside closes it. The box is painted, too faintly to see: an unpainted one lets the press through */}
+      <View class="absolute left-0 top-0 bg-[#00000001]" style={{ width: s().width, height: s().height }}
+            focusable onPress={() => props.send({ type: "encPicker", open: false })} />
       <View class="absolute flex-col rounded-lg bg-white px-4 pt-3 pb-3 gap-[6] border border-slate-300"
             style={{ width: ENC_W, height: panelH, insetL: Math.max(8, s().width - ENC_W - 8),
                      insetT: Math.max(8, s().height - s().bottom - panelH - 4) }}>
