@@ -917,9 +917,31 @@ bool App::selftestStep(int step) {
         }
         case 70: {
             shot("30_encoding_picker.png");
-            encPickerOpen_ = false;
             break;
         }
+        // Pressing outside a list or the settings box closes it, and does not reach the button behind it.
+        // The press and the release go in separate steps: in one frame the UI would see neither.
+        case 71: pushButton(200.0f, 200.0f, true); break;   // over the text
+        case 72: pushButton(200.0f, 200.0f, false); break;
+        case 73:
+            logf("encoding list closed by pressing outside: %s\n", !encPickerOpen_ ? "ok" : "WRONG");
+            encPickerOpen_ = false;
+            langPickerOpen_ = true;
+            break;
+        case 74: pushButton((float)winW_ - 30.0f, 20.0f, true); break;   // the Settings button is there
+        case 75: pushButton((float)winW_ - 30.0f, 20.0f, false); break;
+        case 76:
+            logf("language list closed by pressing outside: %s, the button behind it not pressed: %s\n", !langPickerOpen_ ? "ok" : "WRONG",
+                 !settingsOpen_ ? "ok" : "WRONG");
+            langPickerOpen_ = false;
+            openSettings(true);
+            break;
+        case 77: pushButton(5.0f, (float)winH_ * 0.5f, true); break;
+        case 78: pushButton(5.0f, (float)winH_ * 0.5f, false); break;
+        case 79:
+            logf("settings closed by pressing outside: %s\n", !settingsOpen_ ? "ok" : "WRONG");
+            openSettings(false);
+            break;
         default:
             if (g_log) std::fclose(g_log);
             g_log = nullptr;
